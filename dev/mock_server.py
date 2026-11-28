@@ -68,6 +68,8 @@ BILLS = [  # id, name, lowest, highest, repeats, first due date, group, payee
     ('4', 'Car insurance', 540, 540, 'yearly', TODAY + timedelta(days=18) - timedelta(days=365), 'Car', None),
 ]
 BILL_OF = {b[7]: b for b in BILLS if b[7]}
+BILL_X = {}       # edits made through PUT /bills/{id}: fields the tuples above don't hold, and the ones they do
+BILL_NEXT = [100]
 
 TX = []
 # Every balance is worked out from the history, so it adds up whatever day it is: checking and savings start with
@@ -238,15 +240,27 @@ def bill_due(b, start, end):
 # A bill as Firefly answers it, for a date range: the days it's due in that range, and the charges that paid it
 def bill_json(b, q):
     bid, name, lo, hi, freq, first, grp, payee = b
+    x = BILL_X.get(bid, {})
     ranged = bool(q.get('start') and q.get('end'))
     paid = [{'transaction_group_id': g['id'], 'transaction_journal_id': g['id'], 'date': jd(g)['date']} for g in TX if ranged and jd(g)['bill_id'] == bid and in_range(g, q)]
     nxt = bill_due(b, TODAY.isoformat(), (TODAY + timedelta(days=400)).isoformat())
-    return {'id': bid, 'attributes': {'name': name, 'amount_min': '%.2f' % lo, 'amount_max': '%.2f' % hi, 'date': first.isoformat(), 'repeat_freq': freq, 'skip': 0,
-            'active': True, 'object_group_title': grp, 'currency_code': 'USD', 'notes': '', 'next_expected_match': nxt[0] if nxt else None,
-            'pay_dates': bill_due(b, q['start'], q['end']) if ranged else [], 'paid_dates': paid}}
+    at = {'name': name, 'amount_min': '%.2f' % lo, 'amount_max': '%.2f' % hi, 'date': first.isoformat(), 'repeat_freq': freq, 'skip': 0,
+          'active': True, 'object_group_title': grp, 'currency_code': 'USD', 'notes': '', 'end_date': None, 'extension_date': None, 'next_expected_match': nxt[0] if nxt else None,
+          'pay_dates': bill_due(b, q['start'], q['end']) if ranged else [], 'paid_dates': paid}
+    at.update(x)
+    return {'id': bid, 'attributes': at}
 
 PREFS = {}       # Firefly user preferences (Money keeps its synced settings in one), kept until the server stops
 class NotFound(Exception): pass
+class Invalid(Exception): pass           # a 422 with Firefly's own wording, to show what the app does with a refusal
+def bill_check(b):
+    try:
+        if float(b['amount_min']) > float(b['amount_max']): return {'amount_max': ['The maximum amount cannot be less than the minimum amount.']}
+        if b.get('currency_code') not in (None, 'USD', 'INR', 'EUR'): return {'currency_code': ['The selected currency is invalid.']}
+    except (KeyError, ValueError): return {'amount_min': ['The amount min field is required.']}
+def bill_extra(b):
+    out = {k: b[k] for k in ('skip', 'active', 'notes', 'end_date', 'extension_date', 'currency_code') if k in b}
+    return out
 
 def handle(path, q, method, body=None):
     body = body or {}
@@ -284,11 +298,29 @@ def handle(path, q, method, body=None):
         return page(out, q)
     if path == '/budget-limits': return page([{'id': '1', 'attributes': {'budget_id': '1', 'amount': '900'}}, {'id': '2', 'attributes': {'budget_id': '2', 'amount': '200'}}], q)
     if path == '/piggy-banks': return page(PIGGIES, q)
+    if path == '/bills' and method == 'POST':
+        bad = bill_check(body)
+        if bad: raise Invalid(bad)
+        BILL_NEXT[0] += 1; bid = str(BILL_NEXT[0])
+        BILLS.append((bid, body['name'], float(body['amount_min']), float(body['amount_max']), body['repeat_freq'], date.fromisoformat(body['date'][:10]), body.get('object_group_title') or None, None))
+        BILL_X[bid] = bill_extra(body); return {'data': bill_json(BILLS[-1], q)}
+    m = re.match(r'/bills/(\d+)$', path)
+    if m and method in ('PUT', 'DELETE', 'GET'):
+        i = next((k for k, b in enumerate(BILLS) if b[0] == m.group(1)), None)
+        if i is None: raise NotFound()
+        if method == 'DELETE': BILLS.pop(i); return None
+        if method == 'PUT':
+            cur = BILLS[i]; merged = {'name': cur[1], 'amount_min': cur[2], 'amount_max': cur[3], 'repeat_freq': cur[4], 'date': cur[5].isoformat(), 'object_group_title': cur[6], **body}
+            bad = bill_check(merged)
+            if bad: raise Invalid(bad)
+            BILLS[i] = (cur[0], merged['name'], float(merged['amount_min']), float(merged['amount_max']), merged['repeat_freq'], date.fromisoformat(str(merged['date'])[:10]), merged.get('object_group_title') or None, cur[7])
+            BILL_X[cur[0]] = {**BILL_X.get(cur[0], {}), **bill_extra(body)}
+        return {'data': bill_json(BILLS[i], q)}
     if path == '/bills': return page([bill_json(b, q) for b in BILLS], q)
     m = re.match(r'/bills/(\d+)/transactions$', path)
     if m: return page([g for g in TX if jd(g)['bill_id'] == m.group(1) and in_range(g, q)], q)
     if path in ('/tags', '/recurrences', '/rule-groups', '/rules', '/link-types', '/webhooks', '/available-budgets'): return page([], q)
-    if path == '/currencies': return page([{'id': '1', 'attributes': {'code': 'USD', 'name': 'US Dollar', 'symbol': '$', 'enabled': True, 'primary': True}}], q)
+    if path == '/currencies': return page([{'id': '1', 'attributes': {'code': 'USD', 'name': 'US Dollar', 'symbol': '$', 'enabled': True, 'primary': True}}, {'id': '2', 'attributes': {'code': 'INR', 'name': 'Indian Rupee', 'symbol': '₹', 'enabled': True, 'primary': False}}], q)
     if path == '/summary/basic': return {'net-worth-in-USD': {'monetary_value': '%.2f' % sum(float(a['attributes']['current_balance']) for a in ACC if a['attributes']['type'] in ('asset', 'liability'))}}
     if path == '/insight/expense/category': return expense_by_cat(q)
     if path == '/insight/expense/no-category': return expense_by_cat(q, True)
@@ -401,6 +433,8 @@ class H(BaseHTTPRequestHandler):
             try: body = json.loads(raw or b'{}')
             except ValueError: pass
         try: out = handle(u.path[len('/api/v1'):], q, method, body if isinstance(body, dict) else {})
+        except Invalid as e:
+            self.send_response(422); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(json.dumps({'message': 'The given data was invalid.', 'errors': e.args[0]}).encode()); return
         except NotFound:
             self.send_response(404); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(b'{"message":"Resource not found"}'); return
         if out is None: self.send_response(204); self.end_headers(); return

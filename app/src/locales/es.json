@@ -3749,5 +3749,22 @@
   "Pages load only when you open them": "Las páginas se cargan solo al abrirlas",
   "Most-used history cleared": "Historial de páginas más usadas borrado",
   "Couldn’t clear it. Try again.": "No se pudo borrar. Inténtalo de nuevo.",
-  "Couldn’t reach the server": "No se pudo conectar con el servidor"
+  "Couldn’t reach the server": "No se pudo conectar con el servidor",
+  "Not due this month": "No vencen este mes",
+  "Show all bills": "Mostrar todas las facturas",
+  "Nothing due in {month}.": "Nada vence en {month}.",
+  "Paid early": "Pagado antes",
+  "{count} parts": "{count} partes",
+  "Pay all": "Pagar todo",
+  "Parts": "Partes",
+  "Amounts are in {code}.": "Los importes están en {code}.",
+  "Amounts are in {code}, shown beside the {main} value at today’s rate.": "Los importes están en {code}, con el valor en {main} al tipo de cambio de hoy al lado.",
+  "Changing to {code}: enter the amounts in {code}, for example {example}.": "Cambio a {code}: escribe los importes en {code}, por ejemplo {example}.",
+  "Payments already linked to this bill stay linked.": "Los pagos ya vinculados a esta factura siguen vinculados.",
+  "Enable more currencies in Settings.": "Activa más monedas en Ajustes.",
+  "The bill can’t end before its first due date.": "La factura no puede terminar antes de su primer vencimiento.",
+  "Enter the lowest and highest amount.": "Escribe el importe mínimo y el máximo.",
+  "Amounts must be more than zero.": "Los importes deben ser mayores que cero.",
+  "Pick the due date.": "Elige la fecha de vencimiento.",
+  "Skip must be a whole number, 0 or more.": "Omitir debe ser un número entero, 0 o más."
 }
