@@ -137,7 +137,7 @@ describe('map page: Re-analyze all', () => {
     const rows = Array.from({ length: 35 }, (_, i) => ({ id: 'q' + i, attributes: { transactions: [{ transaction_journal_id: 'q' + i, type: 'withdrawal', date: '2020-01-01T12:00:00Z', amount: '30', description: 'WAL-MART #' + (1001 + i), destination_name: 'WAL-MART #' + (1001 + i), destination_type: 'Expense account', source_name: 'Card' }] } }));
     vi.stubGlobal('fetch', async (u: string) => { url = String(u); return new Response(JSON.stringify({ data: rows, meta: { pagination: { total_pages: 1 } } }), { status: 200, headers: { 'content-type': 'application/json' } }); });
     await App.reanalyzeAll();
-    expect(url).toContain('start=1970-01-01');
+    expect(url).toContain('start=1971-01-01');
     expect(b.hidden).toBe(false);
     expect(b.textContent).toContain('All stores found');
     expect(b.querySelectorAll('[data-onchange^="App.pinTick("]').length).toBe(35);
