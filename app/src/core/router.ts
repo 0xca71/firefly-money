@@ -7,6 +7,7 @@ import { lists } from './lists';
 import { loadBegin } from './progress';
 import { pagedHtml } from './pagescroll';
 import { labelHtml, monthLabel, morph, morphOk, sameLayout, slideLabel, snapshot } from './morph';
+import { patchInto, patchView, pinAdded } from './patch';
 
 /* ================= Router ================= */
 // The placeholder shows the shape of the page that's coming (KPI row, chart, list rows, table), so nothing jumps when it arrives
@@ -91,6 +92,8 @@ function stepLabel(v: HTMLElement, dir: string) {
 // A page put away keeps the month it shows: its picker goes back to that month's name. The name on screen (maybe
 // still sliding) moves over to the page that replaces it (keepLabel), so a quick answer doesn't cut its slide short.
 let liveLab: HTMLElement | null = null;
+// The page on screen was patched into its next drawing (core/patch.ts): its picker is already the one to keep
+const dropStep = () => { stepped = null; liveLab = null; };
 function unstepLabel(v: HTMLElement) {
   if (!stepped) return;
   const { s, html: h, title, next, off, today } = stepped; stepped = null;
@@ -99,6 +102,31 @@ function unstepLabel(v: HTMLElement) {
   const old = s.cloneNode(false) as HTMLElement; old.classList.remove('msliding'); old.innerHTML = h; old.title = title;
   s.replaceWith(old); if (next) next.disabled = off;
   liveLab = s.classList.contains('msliding') ? s : null;
+}
+// A hub's tab strip (Bills | Recurring, Reports | Recap…) is the same strip on every page of the hub: when the next page
+// has the same one, the strip on screen stays (only its lit tab changes) instead of being replaced; the page put away
+// keeps a copy as it was
+function carryTabs(v: HTMLElement, next: ParentNode) {
+  const was = v.querySelector<HTMLElement>(':scope > .pg > .tabs'), now = next.querySelector<HTMLElement>('.pg > .tabs');
+  if (!was || !now || was.getAttribute('aria-label') !== now.getAttribute('aria-label')) return;
+  const links = [...was.children].filter(a => !a.matches('.opill')), fresh = [...now.children];
+  if (links.length !== fresh.length || links.some((a, i) => a.getAttribute('href') !== fresh[i].getAttribute('href'))) return;
+  const stub = was.cloneNode(true), had = was.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+  was.replaceWith(stub);
+  links.forEach((a, i) => { a.className = fresh[i].className; a.setAttribute('aria-selected', fresh[i].getAttribute('aria-selected') || 'false'); });
+  now.replaceWith(was);
+  if (had && !had.contains(document.activeElement)) { setTimeout(() => { if (had.isConnected) had.focus({ preventScroll: true }); }); }
+}
+// The title row is the same row on every page: the next page's title, subtitle and buttons are patched into it, so
+// it never flashes between pages (the page put away keeps a copy as it was)
+function carryHead(v: HTMLElement, next: ParentNode) {
+  const was = v.querySelector<HTMLElement>(':scope > .head'), now = [...next.children].find(c => c.classList.contains('head')) as HTMLElement | undefined;
+  if (!was || !now || !v.querySelector(':scope > .pg')) return;
+  const stub = was.cloneNode(true), had = was.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+  was.replaceWith(stub);
+  patchInto(was, now);
+  now.replaceWith(was);
+  if (had && !had.contains(document.activeElement) && had.isConnected) had.focus({ preventScroll: true });
 }
 function keepLabel(v: HTMLElement) {
   const s = liveLab; liveLab = null;
@@ -111,7 +139,8 @@ export async function route(opts: { nav?: boolean, quiet?: boolean, instant?: bo
   const r = parseHash(), tok = ++S.tok, v = el('view'), stepped = S.vtDir, startedAt = Date.now();
   // The same page with other options (a report's dates, an account's range, the forecast's horizon): its charts change
   // in place like a month change, when the layout stays the same (see paint below)
-  const sameRoute = IN_PLACE.has(r.name) && !!S.pageKey && S.pageKey.startsWith(r.name + '/' + r.id + '?');
+  const samePath = !!S.pageKey && S.pageKey.startsWith(r.name + '/' + r.id + '?');
+  const sameRoute = IN_PLACE.has(r.name) && samePath;
   S.swr = !!opts.nav;
   const key = r.name + '/' + r.id + '?' + new URLSearchParams(r.q) + '@' + (S.all ? 'all' : S.y + '-' + S.m);
   const cacheable = CACHEABLE.has(r.name) && !S.dashEdit;
@@ -139,16 +168,27 @@ export async function route(opts: { nav?: boolean, quiet?: boolean, instant?: bo
     // another month of a page that keeps its layout: redraw in place from what's on screen (see paint below)
     const snap = (dir === 'next' || dir === 'prev' || (!dir && sameRoute)) && !instant && morphOk() && S.pageLive && v.firstElementChild ? snapshot(v) : null;
     const inPlace = !!snap && sameLayout(snap, saved.frag, dir);
+    // Another query of the page on screen (an account's other tab, a report's other dates) is patched into it like a month change
+    const patched = !instant && (inPlace || (samePath && !dir)) && S.pageLive && !!v.firstElementChild;
     const swap = () => {
       const at = scrollY, lab = monthLabel(v);
-      stashPage(S.feed);
-      v.replaceChildren(saved.frag); keepLabel(v); if (!instant) slideLabel(v, lab, dir); v.classList.remove('enter', ...(inPlace ? ['anim'] : []));
-      if (!instant && !inPlace && (!dir || !VT_OK)) { void v.offsetWidth; v.classList.add('enter'); }     // the same entrance as a first visit
+      if (patched) {
+        const marks = { added: [] as Element[] };
+        patchView(v, saved.frag, marks); dropStep(); if (!inPlace) pinAdded(marks);
+        v.classList.remove('enter', 'anim');
+        if (dir) slideLabel(v, lab, dir);
+      } else {
+        carryTabs(v, saved.frag); carryHead(v, saved.frag);
+        stashPage(S.feed);
+        v.replaceChildren(saved.frag); keepLabel(v); if (!instant) slideLabel(v, lab, dir); v.classList.remove('enter', ...(inPlace ? ['anim'] : []));
+        if (!instant && !inPlace && (!dir || !VT_OK)) { void v.offsetWidth; v.classList.add('enter'); }     // the same entrance as a first visit
+      }
       S.pageKey = key; S.pageHtml = saved.html; S.pageCacheable = true; S.pageLive = true;
       S.feed = saved.feed; S.kIdx = -1; if (saved.chart) S.chartData = saved.chart;
       scrollTo(0, inPlace ? at : saved.scroll);
       if (inPlace) morph(v, snap!, dir);
-      else if (window.App && App.replayIn) App.replayIn();
+      else if (!patched && window.App && App.replayIn) App.replayIn();
+      else if (patched && window.App && App.afterPaint) App.afterPaint(r, { quiet: true });
       if (window.App && App.fillStrip) App.fillStrip();     // put away before its month strip came: fill it in now
       if (v.querySelector('input[data-sel]:checked')) App.selChanged();
       if (saved.stale) setTimeout(revalidate, 50);
@@ -167,12 +207,15 @@ export async function route(opts: { nav?: boolean, quiet?: boolean, instant?: bo
   const pushing = S.vtDir === 'push' && !instant;
   // Another month: keep this one up (dimmed) a little longer, so the page can redraw in place when the data comes
   const month = (S.vtDir === 'next' || S.vtDir === 'prev') && !instant && morphOk();
+  // Another query of the page on screen (an account's other tab, a filter): it stays up, dimmed, and changes in place
+  // when the data comes, like a month change; no placeholder in between
+  const hold = !month && !instant && !opts.quiet && !!opts.nav && samePath && key !== S.pageKey && S.pageLive && S.painted && !!v.firstElementChild && !S.vtDir && !v.querySelector(':scope > .pg > .error');
   let painted = false;
   // The month's name changes as soon as you press, so the picker answers at once even when the data takes a moment
   if (month && !opts.quiet) stepLabel(v, S.vtDir || '');
-  if (month && !opts.quiet) S.dimT = setTimeout(() => { if (tok === S.tok && !painted) v.classList.add('stale'); }, 140);
+  if ((month || hold) && !opts.quiet) S.dimT = setTimeout(() => { if (tok === S.tok && !painted) v.classList.add('stale'); }, 140);
   // (another month never swaps the page for a placeholder: it stays up, dimmed, and changes in place when the data comes)
-  if (!opts.quiet && !month) S.skelT = setTimeout(() => {
+  if (!opts.quiet && !month && !hold) S.skelT = setTimeout(() => {
     if (tok !== S.tok) return;
     v.classList.remove('stale');
     // a skipped slide still runs its update later, so the placeholder must not land on top of a page that already painted
@@ -201,22 +244,35 @@ export async function route(opts: { nav?: boolean, quiet?: boolean, instant?: bo
       frag = pagedHtml(markup);
       inPlace = sameLayout(snap, frag, dir);
     }
+    // What's on screen becomes the next drawing by patching only what differs (core/patch.ts): the same page redrawn
+    // (a refresh, an edit), another month or range in the same layout, or another query of this page. The title row, tab
+    // strip, filters and the cards that didn't change stay the very same elements.
+    const live = S.painted && S.pageLive && !instant && !!v.firstElementChild && !v.querySelector(':scope > .pg > .error, :scope > .error');
+    const sameQuery = fresh && !inPlace && live && !dir && samePath && !S.dashEdit;
+    const patched = live && (inPlace || !fresh || sameQuery) && !String(markup).includes('class="error"');
     const swap = () => {
       painted = true; clearTimeout(S.dimT); v.classList.remove('stale');
       const keep = fresh && !inPlace ? 0 : scrollY;
       const lab = monthLabel(v);           // (before the page is put away)
-      if (fresh) stashPage(prevFeed);
-      v.replaceChildren(frag || pagedHtml(markup));
-      keepLabel(v);
+      const next = frag || pagedHtml(markup);
+      if (patched && v.firstElementChild) {
+        const marks = { added: [] as Element[] };
+        patchView(v, next, marks); dropStep();
+        if (sameQuery) pinAdded(marks);
+      } else {
+        if (fresh) { carryTabs(v, next); carryHead(v, next); stashPage(prevFeed); }
+        v.replaceChildren(next);
+        keepLabel(v);
+      }
       if (!instant) slideLabel(v, lab, dir);
       S.sel = new Set();          // the new rows start unticked
       S.pageKey = key; S.pageHtml = markup; S.pageCacheable = cacheable && !v.querySelector(':scope > .pg > .error'); S.pageLive = true;
       if (from) vtName(v.querySelector('.head h1'), 'ptitle');
-      if (inPlace) v.classList.remove('enter', 'anim');
+      if (inPlace || sameQuery) v.classList.remove('enter', 'anim');
       else if (!fresh || !VT_OK || opts.quiet || instant || !dir) { v.classList.remove('enter'); if (fresh && !opts.quiet && !instant) { void v.offsetWidth; v.classList.add('enter'); } }
       scrollTo(0, keep);          // new pages start at the top; a refresh (or a month redrawn in place) keeps your place
       if (snap && (inPlace || !fresh)) morph(v, snap, inPlace ? dir : '');
-      if (window.App && App.afterPaint) App.afterPaint(r, { quiet: opts.quiet || !fresh || inPlace });
+      if (window.App && App.afterPaint) App.afterPaint(r, { quiet: opts.quiet || !fresh || inPlace || sameQuery });
       if (S.bootStale) { S.bootStale = false; S.warmed = true; setTimeout(() => refreshAll(), 60); }     // opened from saved data: update quietly (and then warm the tabs)
       else if (!S.warmed) { S.warmed = true; warmTabs(); }    // first page after signing in: get the other tabs ready too
     };

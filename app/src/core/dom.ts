@@ -66,8 +66,17 @@ export function drawNav(active: string) {
   const on = hubOf(active), cur = NAV.find(n => n[0] === active) || NAV.find(n => n[0] === on);
   document.title = cur && cur[0] ? cur[1] + ' · Money' : 'Money';      // one title per page, for the tab, history and bookmarks
   const a = (r: string) => { const [, label, ic] = navItem(r); return html`<a href="#/${r}" class="${r === on ? 'on' : ''}" title="${label}" data-onmouseenter="App.prefetch('${r}')">${icon(ic)}<span>${label}</span></a>`; };
-  el('nav').innerHTML = String(htmlList(navGroups().map(([title, rs]) => html`${title ? html`<div class="nav-h">${title}</div>` : ''}${htmlList(rs.map(a))}`)));
-  el('navFoot').innerHTML = String(a('settings'));
+  // Drawn once, then only the lit item changes: the links keep their hover, focus and tap state, and nothing under the pointer is replaced
+  const nav = el('nav'), foot = el('navFoot'), groups = navGroups();
+  const sig = groups.map(([t, rs]) => t + ':' + rs.join(',')).join('|') + '#' + document.documentElement.lang;
+  if (nav.dataset.sig !== sig || !nav.firstElementChild) {
+    nav.innerHTML = String(htmlList(groups.map(([title, rs]) => html`${title ? html`<div class="nav-h">${title}</div>` : ''}${htmlList(rs.map(a))}`)));
+    foot.innerHTML = String(a('settings')); nav.dataset.sig = sig;
+  }
+  for (const link of [...nav.querySelectorAll('a'), ...foot.querySelectorAll('a')]) {
+    const lit = link.getAttribute('href') === '#/' + on || (on === '' && link.getAttribute('href') === '#/');
+    link.classList.toggle('on', lit);
+  }
   if (window.App && App.drawTabbar) App.drawTabbar(on);
 }
 let toastTimer: ReturnType<typeof setTimeout> | undefined;

@@ -8,6 +8,8 @@ const mem = new Map<string, R>();
 
 const SEGS = '#view .seg, #view .tabs';
 function key(c: HTMLElement, all: Element[], n: number) {
+  // a hub's tab strip stays the same strip on every page of the hub: its pill glides from tab to tab across them
+  if (c.classList.contains('tabs') && c.getAttribute('aria-label')) return 'tabs|' + c.getAttribute('aria-label') + '|' + n;
   return location.hash.split('?')[0] + '|' + all.indexOf(c) + '|' + c.className + '|' + n;
 }
 // Fractional pixels, so the pill lines up with the button exactly (offsetLeft and friends are rounded)

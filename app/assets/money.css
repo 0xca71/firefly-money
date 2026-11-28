@@ -432,11 +432,13 @@
   /* ---------- Motion & snappiness ---------- */
   .btn, .round, .nav a, .tbl tr.click td, .seg button { transition: background var(--t-hover), border-color var(--t-hover), transform var(--dur-fast) var(--ease-out), opacity var(--t-hover); }
   .btn:active, .round:active, .fab:active { transform: scale(.97); }
-  #view.enter > * { animation: fadeUp var(--dur-base) var(--ease-out) both; }
-  #view.enter.anim:not(.calm) > * { animation-name: fadeIn; }     /* the cards inside rise on their own (.anim), so the page only fades */
+  /* the title row and a hub's tab strip stay solid when another page comes in: only the page below them enters */
+  #view.enter > :not(.head, .pg), #view.enter > .pg > :not(.tabs) { animation: fadeUp var(--dur-base) var(--ease-out) both; }
+  #view.enter.anim:not(.calm) > :not(.head, .pg), #view.enter.anim:not(.calm) > .pg > :not(.tabs) { animation-name: fadeIn; }     /* the cards inside rise on their own (.anim), so the page only fades */
   #view.enter :is(.cards, .flow) > * { animation: fadeUp var(--dur-slow) var(--ease-out) both; }
   #view.enter :is(.cards, .flow) > :nth-child(2) { animation-delay: .03s; } #view.enter :is(.cards, .flow) > :nth-child(3) { animation-delay: .06s; }
   #view.enter :is(.cards, .flow) > :nth-child(4) { animation-delay: .09s; } #view.enter :is(.cards, .flow) > :nth-child(n+5) { animation-delay: .12s; }
+  .pin { animation: fadeIn var(--dur-base) var(--ease-out) both; }     /* what a redraw added to the page on screen (core/patch.ts) */
   @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   .sk { position: relative; overflow: hidden; background: var(--faint); border-radius: var(--r-sm); }
   .sk-panel { display: flex; flex-direction: column; }
