@@ -17,6 +17,12 @@ beforeEach(() => {
 
 describe('bill payments in the bill’s own currency', () => {
   const inr = { date: '2026-11-20', amount: '42230', cur: 'INR' }, usd = { date: '2026-11-25', amount: '617.86', cur: 'USD', fa: '57770', fc: 'INR' };
+  it('reads Firefly’s own shape: paid_dates amounts already in the bill’s currency, the USD figure in foreign_*', () => {
+    const at = bill('INR', '100000', ['2026-12-01'], [inr, { date: '2026-11-25', amount: '57770.00', cur: 'INR', fa: '617.86', fc: 'USD' }]).attributes;
+    expect(billDues(at)[0]).toMatchObject({ state: 'paid', got: 100000, approx: false });
+    const one = bill('INR', '100000', ['2026-12-01'], [{ date: '2026-11-25', amount: '100000.00', cur: 'INR', fa: '1050.00', fc: 'USD' }]).attributes;
+    expect(billDues(one)[0]).toMatchObject({ state: 'paid', got: 100000 });
+  });
   it('INR bill paid by an INR payment and a USD payment with an INR foreign amount is paid early', () => {
     const at = bill('INR', '100000', ['2026-12-01'], [inr, usd]).attributes;
     const [d] = billDues(at);

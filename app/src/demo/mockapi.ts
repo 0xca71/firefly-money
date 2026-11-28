@@ -89,7 +89,7 @@ export function createMockApi(now = new Date()) {
     ['2', 'Tunes Plus', 11.99, 11.99, 'monthly', utc(2026, 0, 12), 'Subscriptions', 'Tunes Plus'],
     ['3', 'City Power & Light', 80, 115, 'monthly', utc(2026, 0, 13), 'Home', 'City Power & Light'],
     ['4', 'Car insurance', 540, 540, 'yearly', TODAY + 18 * DAY - 365 * DAY, 'Car', null],
-    ['5', 'India Qardan', 100000, 100000, 'monthly', TODAY + 7 * DAY - 30 * DAY, 'Family', null],       // an INR bill, paid early in two parts: from an INR account and from a USD card (INR 57,770 foreign amount)
+    ['5', 'India Qardan', 100000, 100000, 'monthly', TODAY + 7 * DAY - 30 * DAY, 'Family', null],       // an INR bill, paid early in two parts, in Firefly's shape: amounts in the bill's currency, the USD figure in foreign_*
   ];
   const BILL_OF = Object.fromEntries(BILLS.filter(b => b[7]).map(b => [b[7], b]));
 
@@ -321,8 +321,8 @@ export function createMockApi(now = new Date()) {
   const billJson = (b: MockBill, q: Query) => {
     const [id, name, lo, hi, freq, first, grp] = b, ranged = !!(q.start && q.end);
     const inr = id === '5', day = (n: number) => iso(TODAY - n * DAY) + 'T12:00:00+00:00';
-    const paid: Record<string, unknown>[] = inr ? (ranged ? [{ transaction_group_id: 'inr1', transaction_journal_id: 'inr1', date: day(3), amount: '42230.00', currency_code: 'INR', foreign_amount: null, foreign_currency_code: null },
-      { transaction_group_id: 'inr2', transaction_journal_id: 'inr2', date: day(2), amount: '617.86', currency_code: 'USD', foreign_amount: '57770.00', foreign_currency_code: 'INR' }] : [])
+    const paid: Record<string, unknown>[] = inr ? (ranged ? [{ transaction_group_id: 'inr1', transaction_journal_id: 'inr1', date: day(3), amount: '42230.00', currency_code: 'INR' },
+      { transaction_group_id: 'inr2', transaction_journal_id: 'inr2', date: day(2), amount: '57770.00', currency_code: 'INR', foreign_amount: '617.86', foreign_currency_code: 'USD' }] : [])
       : ranged ? TX.filter(g => jd(g).bill_id === id && inRange(g, q)).map(g => ({ transaction_group_id: g.id, transaction_journal_id: g.id, date: jd(g).date })) : [];
     const next = billDue(b, iso(TODAY), iso(TODAY + 400 * DAY));
     return { id, attributes: { name, amount_min: lo.toFixed(2), amount_max: hi.toFixed(2), date: iso(first), repeat_freq: freq, skip: 0,

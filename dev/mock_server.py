@@ -66,7 +66,7 @@ BILLS = [  # id, name, lowest, highest, repeats, first due date, group, payee
     ('2', 'Tunes Plus', 11.99, 11.99, 'monthly', date(2026, 1, 12), 'Subscriptions', 'Tunes Plus'),
     ('3', 'City Power & Light', 80, 115, 'monthly', date(2026, 1, 13), 'Home', 'City Power & Light'),
     ('4', 'Car insurance', 540, 540, 'yearly', TODAY + timedelta(days=18) - timedelta(days=365), 'Car', None),
-    # an INR bill, paid early in two parts: from an INR account and from a USD card (INR 57,770 foreign amount)
+    # an INR bill, paid early in two parts, in Firefly's shape: amounts in the bill's currency, the USD figure in foreign_*
     ('5', 'India Qardan', 100000, 100000, 'monthly', TODAY + timedelta(days=7) - timedelta(days=30), 'Family', None),
 ]
 BILL_OF = {b[7]: b for b in BILLS if b[7]}
@@ -247,8 +247,8 @@ def bill_json(b, q):
     paid = [{'transaction_group_id': g['id'], 'transaction_journal_id': g['id'], 'date': jd(g)['date']} for g in TX if ranged and jd(g)['bill_id'] == bid and in_range(g, q)]
     if bid == '5':
         day = lambda n: (TODAY - timedelta(days=n)).isoformat() + 'T12:00:00+00:00'
-        paid = [{'transaction_group_id': 'inr1', 'transaction_journal_id': 'inr1', 'date': day(3), 'amount': '42230.00', 'currency_code': 'INR', 'foreign_amount': None, 'foreign_currency_code': None},
-                {'transaction_group_id': 'inr2', 'transaction_journal_id': 'inr2', 'date': day(2), 'amount': '617.86', 'currency_code': 'USD', 'foreign_amount': '57770.00', 'foreign_currency_code': 'INR'}] if ranged else []
+        paid = [{'transaction_group_id': 'inr1', 'transaction_journal_id': 'inr1', 'date': day(3), 'amount': '42230.00', 'currency_code': 'INR'},
+                {'transaction_group_id': 'inr2', 'transaction_journal_id': 'inr2', 'date': day(2), 'amount': '57770.00', 'currency_code': 'INR', 'foreign_amount': '617.86', 'foreign_currency_code': 'USD'}] if ranged else []
     nxt = bill_due(b, TODAY.isoformat(), (TODAY + timedelta(days=400)).isoformat())
     at = {'name': name, 'amount_min': '%.2f' % lo, 'amount_max': '%.2f' % hi, 'date': first.isoformat(), 'repeat_freq': freq, 'skip': 0,
           'active': True, 'object_group_title': grp, 'currency_code': 'INR' if bid == '5' else 'USD', 'notes': '', 'end_date': None, 'extension_date': None, 'next_expected_match': nxt[0] if nxt else None,
