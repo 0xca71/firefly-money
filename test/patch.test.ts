@@ -109,6 +109,6 @@ describe('the router redraws in place', () => {
     expect(router).toMatch(/if \(!opts\.quiet && !month && !hold\) S\.skelT/);
   });
   it('only the page below the title row and tab strip enters', () => {
-    expect(css).toContain('#view.enter > :not(.head, .pg), #view.enter > .pg > :not(.tabs)');
+    expect(css).toContain('#view.enter > :not(.head, .pg), #view.enter > .pg > :not(.tabs, .tabrow)');
   });
 });

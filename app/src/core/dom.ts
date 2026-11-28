@@ -29,6 +29,8 @@ const ICONS: Record<string, Html> = {
   spark: html`<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>`,
   eye: html`<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>`,
   eyeoff: html`<path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.8 8.3 2 12 2 12s3.6 7 10 7c1.6 0 3-.4 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/>`,
+  viewlist: html`<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>`,
+  viewcal: html`<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>`,
   density: html`<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>`,
 };
 export const icon = (k: string) => html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`;
@@ -57,7 +59,13 @@ export const NAV_GROUPS: [string, string[]][] = [['', ['', 'transactions', 'revi
 export const navGroups = (): [string, string[]][] => { let off = false; try { off = localStorage.getItem('money.scorecardPage') === 'false'; } catch (e) { /* storage blocked */ } return NAV_GROUPS.map(([t, rs]) => [t, rs.filter(r => !(off && r === 'scorecard'))]); };
 export const navItem = (r: string): string[] => { const n = NAV.find(x => x[0] === r)!; return HUB_LABEL[r] ? [n[0], HUB_LABEL[r], n[2]] : n; };
 // The tabs across the top of a hub's pages (nothing on a page that stands alone)
-export const hubTabs = (on: string) => { const t = HUBS[hubOf(on)]; return t ? html`<div class="tabs" role="tablist" aria-label="${HUB_LABEL[hubOf(on)] || t[0][1]}">${htmlList(t.map(([r, label]) => html`<a href="#/${r}" role="tab" class="${r === on ? 'on' : ''}" aria-selected="${r === on ? 'true' : 'false'}">${label}</a>`))}</div>` : ''; };
+// `side` is a page's own view switch (see viewSwitch): it shares the tab strip's row, on the right
+const tabRow = (tabs: Html, side?: string | Html) => side ? html`<div class="tabrow">${tabs}${side}</div>` : tabs;
+export const hubTabs = (on: string, side?: string | Html) => { const t = HUBS[hubOf(on)]; return t ? tabRow(html`<div class="tabs" role="tablist" aria-label="${HUB_LABEL[hubOf(on)] || t[0][1]}">${htmlList(t.map(([r, label]) => html`<a href="#/${r}" role="tab" class="${r === on ? 'on' : ''}" aria-selected="${r === on ? 'true' : 'false'}">${label}</a>`))}</div>`, side) : ''; };
+// A compact icon toggle for how a page shows its content (list or calendar…). Put it in a page's head() as `side`, so it
+// sits on the tab strip's row instead of under it. Its buttons are viewBtn()s (the markup keeps a literal App.x() handler).
+export const viewSwitch = (label: string, buttons: Html) => html`<div class="seg vsw" role="group" aria-label="${label}">${buttons}</div>`;
+export const viewBtn = (on: boolean, ic: string, label: string, click: Html) => html`<button type="button" class="${on ? 'on' : ''}" aria-pressed="${on ? 'true' : 'false'}" aria-label="${label}" title="${label}" ${click}>${icon(ic)}</button>`;
 // To do: Review (new transactions to look over) and Categorize (ones without a category), as two tabs of one page
 export const todoTabs = (on: string) => html`<div class="tabs" role="tablist" aria-label="To do">${htmlList([['review', 'Review new'], ['inbox', 'Categorize'], ['places', 'Places']].map(([r, label]) => html`<a href="#/${r}" role="tab" class="${r === on ? 'on' : ''}" aria-selected="${r === on ? 'true' : 'false'}">${label}</a>`))}</div>`;
 // The way back from a page that sits under another: one button, in the same place above the title on every page
@@ -207,8 +215,8 @@ export function monthNav() {
   const isNow = ahead >= 12;   // allow planning up to a year ahead
   return html`<div class="month"><button class="round" data-onclick="App.shiftMonth(-1)" aria-label="Previous month">${ICON_PREV}</button><span title="${fmtDate(r.start)} – ${fmtDate(r.end)}"><i class="ml">${r.label}</i><i class="ms">${r.short} ${r.y}</i>${r.start.endsWith('-01') ? '' : html`<small class="cycle">${fmtDay(r.start)} – ${fmtDay(r.end)}</small>`}</span><button class="round" data-onclick="App.shiftMonth(1)" aria-label="Next month"${isNow ? ' disabled' : ''}>${ICON_NEXT}</button>${ahead !== 0 ? html`<button class="btn small" style="margin-left:8px" data-onclick="App.thisMonth()">Today</button>` : html`<button class="btn small today-gap" style="margin-left:8px" aria-hidden="true" tabindex="-1" disabled>Today</button>`}<button class="btn small" style="margin-left:8px" data-onclick="App.allTime()">All time</button></div>`;
 }
-export function head(title: string | Html, sub: string | Html = '', actions?: string | Html) {
-  const tabs = hubTabs(location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]);
+export function head(title: string | Html, sub: string | Html = '', actions?: string | Html, side?: string | Html) {
+  const tabs = hubTabs(location.hash.replace(/^#\/?/, '').split(/[/?]/)[0], side);
   // The slot under the title is always there (same height with or without a subtitle), so every page's content starts at the same y.
   // The rate note (features/fxnote.ts, when an account is in another currency) shares the slot
   return html`<div class="head"><div class="head-text"><h1>${title}</h1><div class="sub-slot">${sub ? html`<p class="sub">${sub}</p>` : ''}${App.fxNote ? App.fxNote() : ''}</div></div><div class="actions">${actions || ''}</div></div>${tabs}`;

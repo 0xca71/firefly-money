@@ -437,8 +437,8 @@
   .btn, .round, .nav a, .tbl tr.click td, .seg button { transition: background var(--t-hover), border-color var(--t-hover), transform var(--dur-fast) var(--ease-out), opacity var(--t-hover); }
   .btn:active, .round:active, .fab:active { transform: scale(.97); }
   /* the title row and a hub's tab strip stay solid when another page comes in: only the page below them enters */
-  #view.enter > :not(.head, .pg), #view.enter > .pg > :not(.tabs) { animation: fadeUp var(--dur-base) var(--ease-out) both; }
-  #view.enter.anim:not(.calm) > :not(.head, .pg), #view.enter.anim:not(.calm) > .pg > :not(.tabs) { animation-name: fadeIn; }     /* the cards inside rise on their own (.anim), so the page only fades */
+  #view.enter > :not(.head, .pg), #view.enter > .pg > :not(.tabs, .tabrow) { animation: fadeUp var(--dur-base) var(--ease-out) both; }
+  #view.enter.anim:not(.calm) > :not(.head, .pg), #view.enter.anim:not(.calm) > .pg > :not(.tabs, .tabrow) { animation-name: fadeIn; }     /* the cards inside rise on their own (.anim), so the page only fades */
   #view.enter :is(.cards, .flow) > * { animation: fadeUp var(--dur-slow) var(--ease-out) both; }
   #view.enter :is(.cards, .flow) > :nth-child(2) { animation-delay: .03s; } #view.enter :is(.cards, .flow) > :nth-child(3) { animation-delay: .06s; }
   #view.enter :is(.cards, .flow) > :nth-child(4) { animation-delay: .09s; } #view.enter :is(.cards, .flow) > :nth-child(n+5) { animation-delay: .12s; }
@@ -2958,3 +2958,12 @@ html[data-theme="interstellar"] #sky > :is(.sk-cloud, .sk-sun, .sk-moon, .sk-sta
   html[data-theme="interstellar"] :is(.sk-bird, .sk-shoot) { display: none; }
   html[data-theme="interstellar"] .sk-stars { animation: none; }
 }
+
+/* Page tabs on the left, the page's own view switch (list/calendar…) on the right, one row, one height. The tab strip is the
+   same node on every page of its hub (router.ts carryTabs), so it stays put; only the switch comes and goes. */
+.tabrow { display: flex; align-items: stretch; gap: 12px; margin-bottom: 20px; min-width: 0; }
+.tabrow > .tabs { margin: 0; flex: 0 1 auto; min-width: 0; }
+.tabrow > .vsw { margin: 0 0 0 auto; flex: none; flex-wrap: nowrap; align-items: stretch; box-sizing: border-box; }
+.vsw button { display: inline-flex; align-items: center; justify-content: center; padding: 8px 12px; line-height: 1.2; }
+.vsw button svg { width: 20px; height: 20px; display: block; }
+@media (max-width: 600px) { .vsw button { min-width: 44px; min-height: 44px; padding: 0 12px; } }
