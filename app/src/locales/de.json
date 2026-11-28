@@ -3756,5 +3756,15 @@
   "Paid early": "Früher bezahlt",
   "{count} parts": "{count} Teile",
   "Pay all": "Alle zahlen",
-  "Parts": "Teile"
+  "Parts": "Teile",
+  "Amounts are in {code}.": "Die Beträge sind in {code}.",
+  "Amounts are in {code}, shown beside the {main} value at today’s rate.": "Die Beträge sind in {code}, daneben der Wert in {main} zum heutigen Kurs.",
+  "Changing to {code}: enter the amounts in {code}, for example {example}.": "Wechsel zu {code}: Gib die Beträge in {code} ein, zum Beispiel {example}.",
+  "Payments already linked to this bill stay linked.": "Bereits verknüpfte Zahlungen bleiben mit dieser Rechnung verknüpft.",
+  "Enable more currencies in Settings.": "Aktiviere weitere Währungen in den Einstellungen.",
+  "The bill can’t end before its first due date.": "Die Rechnung kann nicht vor ihrer ersten Fälligkeit enden.",
+  "Enter the lowest and highest amount.": "Gib den niedrigsten und den höchsten Betrag ein.",
+  "Amounts must be more than zero.": "Die Beträge müssen größer als null sein.",
+  "Pick the due date.": "Wähle das Fälligkeitsdatum.",
+  "Skip must be a whole number, 0 or more.": "Überspringen muss eine ganze Zahl ab 0 sein."
 }

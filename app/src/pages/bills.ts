@@ -7,6 +7,7 @@ import { normGroup } from '../core/feed';
 import { LS, addDays, daysBetween } from '../core/helpers';
 import { invalidate, lists } from '../core/lists';
 import { inPrimary, isForeign } from '../core/fx';
+import { billCurrencies, billPayload } from '../features/billform';
 import { blankSplit, newTx, renderTxForm } from '../features/txform';
 import { type BillItem, billPart, groupBills } from '../features/billparts';
 import { VIEWS, hashWith, parseHash, route } from '../core/router';
@@ -295,25 +296,32 @@ export function billEnds(at: ApiData) {
   const e = at.end_date ? String(at.end_date).slice(0, 10) : '', x = at.extension_date ? String(at.extension_date).slice(0, 10) : '', t = todayIso();
   return (e ? ' · ' + (e < t ? 'Ended ' : 'Ends ') + fmtDate(e) : '') + (x && (!e || e >= t) && x >= t ? ' · Renew or cancel by ' + fmtDate(x) : '');
 }
-function billForm(id?: string, pre?: ApiData) {
+async function billForm(id?: string, pre?: ApiData) {
   const at = id ? (S.billCache || {})[id] : pre || null;
   S.form = { id, payee: !id && pre ? pre.payee : '' };
+  const L = await lists().catch(() => null), cur = String(at && at.currency_code || S.currency), codes = L ? billCurrencies(L.currencies, cur) : [];
+  S.form.cur0 = cur;
+  const curBox = codes.length > 1 ? html`<label>Currency<select id="bl-cur" data-onchange="App.billCur()">${htmlList(codes.map(c => opt(c.code, c.code + ' · ' + c.name + (c.code === S.currency ? ' (main)' : ''), cur)))}</select></label><p class="hint" id="bl-curnote">${htmlList(curNote(cur, cur).map(x => html`<span>${x}</span> `))}</p>` : '';
   openDrawer(id ? 'Edit bill' : 'New bill',
-    html`<form id="billForm" data-onsubmit="event.preventDefault();App.saveBill()"><label>Name<input type="text" id="bl-name" value="${at ? at.name : ''}" required></label><div class="grid2"><label>Lowest amount<input type="number" step="0.01" min="0" id="bl-min" value="${at ? num(at.amount_min) : ''}" required></label><label>Highest amount<input type="number" step="0.01" min="0" id="bl-max" value="${at ? num(at.amount_max) : ''}" required></label></div><p class="hint">Use the same number twice for a fixed amount.</p><label>${id ? 'First due date' : 'Next due date'}<input type="date" id="bl-date" value="${at ? String(at.date).slice(0, 10) : todayIso()}" required></label><div class="grid2"><label>Repeats<select id="bl-freq">${htmlList(Object.keys(FREQ).map(k => opt(k, k === 'half-year' ? 'every 6 months' : k, at ? at.repeat_freq : 'monthly')))}</select></label><label>Skip<input type="number" min="0" step="1" id="bl-skip" value="${at ? at.skip || 0 : 0}"></label></div><p class="hint">Skip 1 with “monthly” means every other month.</p><div class="grid2"><label>Ends on (optional)<input type="date" id="bl-end" value="${at && at.end_date ? String(at.end_date).slice(0, 10) : ''}"></label><label>Renew or cancel by (optional)<input type="date" id="bl-ext" value="${at && at.extension_date ? String(at.extension_date).slice(0, 10) : ''}"></label></div><p class="hint">For a contract or trial: after the end date Firefly stops expecting the bill. The second date is a reminder to renew or cancel.</p><label>Group (optional)<input type="text" id="bl-group" list="dl-groups" value="${at ? at.object_group_title || '' : ''}" placeholder="e.g. Housing, Subscriptions"></label><datalist id="dl-groups">${htmlList([...new Set(Object.values<any>(S.billCache || {}).map(x => x.object_group_title).filter(Boolean))].map(g => html`<option value="${g}">`))}</datalist><label>Notes<textarea id="bl-notes" rows="3">${at ? at.notes || '' : ''}</textarea></label><label class="check"><input type="checkbox" id="bl-active"${!at || at.active !== false ? ' checked' : ''}> Active</label>${S.form.payee ? html`<label class="check"><input type="checkbox" id="bl-rule" checked> Link charges from ${S.form.payee} to this bill, past and future (creates a rule)</label>` : ''}<button type="submit" hidden></button></form>`,
+    html`<form id="billForm" data-onsubmit="event.preventDefault();App.saveBill()"><label>Name<input type="text" id="bl-name" value="${at ? at.name : ''}" required></label>${curBox}<div class="grid2"><label>Lowest amount<span class="sub-s" id="bl-minc">${amtCode(cur)}</span><input type="number" step="0.01" min="0" id="bl-min" value="${at ? num(at.amount_min) : ''}" required></label><label>Highest amount<span class="sub-s" id="bl-maxc">${amtCode(cur)}</span><input type="number" step="0.01" min="0" id="bl-max" value="${at ? num(at.amount_max) : ''}" required></label></div><p class="hint">Use the same number twice for a fixed amount.</p><label>${id ? 'First due date' : 'Next due date'}<input type="date" id="bl-date" value="${at ? String(at.date).slice(0, 10) : todayIso()}" required></label><div class="grid2"><label>Repeats<select id="bl-freq">${htmlList(Object.keys(FREQ).map(k => opt(k, k === 'half-year' ? 'every 6 months' : k, at ? at.repeat_freq : 'monthly')))}</select></label><label>Skip<input type="number" min="0" step="1" id="bl-skip" value="${at ? at.skip || 0 : 0}"></label></div><p class="hint">Skip 1 with “monthly” means every other month.</p><div class="grid2"><label>Ends on (optional)<input type="date" id="bl-end" value="${at && at.end_date ? String(at.end_date).slice(0, 10) : ''}"></label><label>Renew or cancel by (optional)<input type="date" id="bl-ext" value="${at && at.extension_date ? String(at.extension_date).slice(0, 10) : ''}"></label></div><p class="hint">For a contract or trial: after the end date Firefly stops expecting the bill. The second date is a reminder to renew or cancel.</p><label>Group (optional)<input type="text" id="bl-group" list="dl-groups" value="${at ? at.object_group_title || '' : ''}" placeholder="e.g. Housing, Subscriptions"></label><datalist id="dl-groups">${htmlList([...new Set(Object.values<any>(S.billCache || {}).map(x => x.object_group_title).filter(Boolean))].map(g => html`<option value="${g}">`))}</datalist><label>Notes<textarea id="bl-notes" rows="3">${at ? at.notes || '' : ''}</textarea></label><label class="check"><input type="checkbox" id="bl-active"${!at || at.active !== false ? ' checked' : ''}> Active</label>${S.form.payee ? html`<label class="check"><input type="checkbox" id="bl-rule" checked> Link charges from ${S.form.payee} to this bill, past and future (creates a rule)</label>` : ''}<button type="submit" hidden></button></form>`,
     html`${id ? html`<button class="btn danger" data-onclick="App.deleteThing('bills','${id}','bill')">Delete</button>` : ''}<span class="grow"></span><button class="btn" data-onclick="App.closeDrawer()">Cancel</button><button class="btn primary" id="billSave" data-onclick="App.submit('billForm')">${id ? 'Save' : 'Create bill'}</button>`);
+}
+// The currency beside the amount labels once there is more than one to pick from, and what a change of currency does
+const amtCode = (code: string) => isForeign(code) || (S.lists && S.lists.currencies.filter(c => c.enabled).length > 1) ? ' · ' + code : '';
+const curNote = (code: string, was: string) => [
+  code === was ? isForeign(code) ? 'Amounts are in ' + code + ', shown beside the ' + S.currency + ' value at today’s rate.' : 'Amounts are in ' + code + '.' : 'Changing to ' + code + ': enter the amounts in ' + code + ', for example ' + moneyIn(100000, code) + '.',
+  S.form && S.form.id ? 'Payments already linked to this bill stay linked.' : 'Enable more currencies in Settings.'];
+function billCur() {
+  const code = el<HTMLSelectElement>('bl-cur').value, f = S.form || {};
+  el('bl-minc').textContent = amtCode(code); el('bl-maxc').textContent = amtCode(code);
+  el('bl-curnote').replaceChildren(...curNote(code, f.cur0 || code).flatMap(x => { const sp = document.createElement('span'); sp.textContent = x; return [sp, document.createTextNode(' ')]; }));
 }
 async function saveBill() {
   const id = S.form.id, v = (x: string) => el<Field>(x).value.trim();
-  const mn = num(v('bl-min')), mx = num(v('bl-max'));
-  if (!v('bl-name')) return formError('Give the bill a name.');
-  if (mx < mn) return formError('The highest amount can’t be below the lowest.');
-  const body: any = { name: v('bl-name'), amount_min: String(mn), amount_max: String(mx), date: v('bl-date'), repeat_freq: v('bl-freq'), skip: parseInt(v('bl-skip') || '0', 10), active: el<HTMLInputElement>('bl-active').checked, notes: el<HTMLTextAreaElement>('bl-notes').value, object_group_title: v('bl-group') };
-  // Firefly's bill fields end_date and extension_date; on an edit, an empty box clears the date
-  const endD = v('bl-end'), extD = v('bl-ext');
-  if (endD && extD && extD > endD) return formError('Renew or cancel by a date before the bill ends.');
-  if (id || endD) body.end_date = endD || null;
-  if (id || extD) body.extension_date = extD || null;
-  if (!id) body.currency_code = S.currency;
+  const r = billPayload({ name: v('bl-name'), min: v('bl-min'), max: v('bl-max'), date: v('bl-date'), freq: v('bl-freq'), skip: v('bl-skip'), end: v('bl-end'), ext: v('bl-ext'), group: v('bl-group'),
+    notes: el<HTMLTextAreaElement>('bl-notes').value, active: el<HTMLInputElement>('bl-active').checked, currency: el('bl-cur') ? v('bl-cur') : S.form.cur0 || S.currency }, !!id);
+  if (!r.body) return formError(r.error!);
+  const body = r.body;
   await busy(el('billSave'), async () => {
     await api(id ? '/bills/' + id : '/bills', { method: id ? 'PUT' : 'POST', body });
     const linked = !id && S.form.payee && el<HTMLInputElement>('bl-rule') && el<HTMLInputElement>('bl-rule').checked;
@@ -376,6 +384,7 @@ async function cardPay(id: string) {
 // The methods markup handlers call (see events.ts), added to App and to its type
 const methods = {
   billForm,
+  billCur,
   billPay,
   billPayAll,
   billParts,
