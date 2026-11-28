@@ -50,7 +50,7 @@ export function tidyErrors(errors: Record<string, string[]>): string {
   for (const [field, msgs] of Object.entries(errors)) {
     const label = field.replace(/[._]/g, ' ').replace(/^./, c => c.toUpperCase());
     const parts: string[] = [];
-    for (const m of [...new Set(msgs)]) {
+    for (const m of new Set(msgs)) {
       const t = m.replace(/^the /i, '').replace(new RegExp('^' + field.replace(/[._]/g, ' ') + ' ', 'i'), '').replace(/\.$/, '');
       if (t && !parts.includes(t)) parts.push(t);
     }
