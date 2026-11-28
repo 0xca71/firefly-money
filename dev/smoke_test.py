@@ -272,7 +272,13 @@ async def check(pw, width, height, mobile):
             errors.append('hiding the net worth tile did not stick')
         # Adding it back puts it at the end of the page, not in a gap higher up
         await page.locator('.add-card[data-onclick*="networth"]').click(); await page.wait_for_function(PAINTED, timeout=15000)
-        await page.wait_for_selector('#dash [data-w="networth"]'); await page.wait_for_timeout(300)
+        await page.wait_for_selector('#dash [data-w="networth"]')
+        # Card heights settle after the redraw (late content), so wait until the layout stops moving before measuring
+        prev = ''
+        for _ in range(40):
+            cur = await page.evaluate("[...document.querySelectorAll('#dash .w')].map(e => e.dataset.w + Math.round(e.getBoundingClientRect().top) + Math.round(e.getBoundingClientRect().left)).join()")
+            if cur == prev: break
+            prev = cur; await page.wait_for_timeout(250)
         if not await page.evaluate("""(() => { const ts = [...document.querySelectorAll('#dash > .w, #dash .w')].map(e => [e.dataset.w, e.getBoundingClientRect().top]);
           const nw = ts.find(t => t[0] === 'networth'); return nw && ts.every(t => t[1] <= nw[1] + 1); })()"""):
             errors.append('an added card did not go at the end of the Overview: ' + str(await page.evaluate("[...document.querySelectorAll('#dash .w')].map(e => e.dataset.w + ' ' + Math.round(e.getBoundingClientRect().top) + ' ' + Math.round(e.getBoundingClientRect().left) + ' ' + Math.round(e.getBoundingClientRect().width))")))
