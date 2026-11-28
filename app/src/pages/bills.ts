@@ -2,7 +2,7 @@ import { Html, html, htmlList } from '../core/html';
 import { api, getAll } from '../core/api';
 import { busy } from '../core/auth';
 import { type ApiData, App, approx, el, type Field, fmtDate, fmtDay, isoDate, leadDays, money, money0, moneyIn, monthOf, monthRange, nowMonth, num, parseIso, type Period, S, todayIso, viewYM, weekOrder } from '../core/base';
-import { closeDrawer, formError, head, monthNav, openDrawer, opt, toast, emptyState } from '../core/dom';
+import { closeDrawer, formError, head, monthNav, openDrawer, opt, toast, emptyState, viewBtn, viewSwitch } from '../core/dom';
 import { normGroup } from '../core/feed';
 import { LS, addDays, daysBetween } from '../core/helpers';
 import { invalidate, lists } from '../core/lists';
@@ -159,14 +159,14 @@ VIEWS.bills = async (r, paint) => {
       return html`${heading}${g.parts.length > 1 ? groupRow(g) : rowOf(info(g.parts[0]))}`;
     }));
   };
-  const table = (items: ApiData[], headRow = true) => html`<table class="tbl bills-tbl">${headRow ? html`<thead><tr><th>Bill</th><th class="hide-s">${S.all ? 'This month’s status' : cur.label}</th><th class="r">Amount</th><th></th></tr></thead>` : ''}<tbody>${rowsOf(items)}</tbody></table>`;
+  // What isn't due this month stays one row away, with its count, in the same table so the columns line up
+  const restRows = !showAll && rest.length ? html`<tbody><tr class="bills-more"><td colspan="4"><button type="button" aria-expanded="false" data-onclick="App.billsRest(this)">Not due this month <span class="chip">${rest.length}</span></button></td></tr></tbody><tbody class="bills-rest" hidden>${rowsOf(rest)}</tbody>` : '';
+  const table = (items: ApiData[]) => html`<table class="tbl bills-tbl">${items.length ? html`<thead><tr><th>Bill</th><th class="hide-s">${S.all ? 'This month’s status' : cur.label}</th><th class="r">Amount</th><th></th></tr></thead><tbody>${rowsOf(items)}</tbody>` : ''}${restRows}</table>`;
   const rows = list.length;
-  // What isn't due this month stays one tap away, with its count, so nothing is hidden silently
-  const more = !showAll && rest.length ? html`<details class="tx-more" style="margin:12px 16px 4px"><summary>Not due this month <span class="chip">${rest.length}</span></summary>${table(rest, false)}</details>` : '';
   S.billCache = Object.fromEntries(bills.map(b => [String(b.id), b.attributes]));
   const cal = (r.q.view || LS.get('billsView', 'list')) === 'calendar' && bills.length;
-  const viewBtn = (k: string, l: string) => html`<button type="button" class="${(cal ? 'calendar' : 'list') === k ? 'on' : ''}" data-onclick="App.billsView('${k}')">${l}</button>`;
-  paint(html`${head('Bills', 'About ' + money0(monthly) + ' a month across ' + active.length + ' active bill' + (active.length === 1 ? '' : 's'), html`${monthNav()}<button class="btn primary" data-onclick="App.billForm()">+ New bill</button>`)}${bills.length ? html`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:-8px 0 20px"><div class="seg" style="margin:0">${viewBtn('list', 'List')}${viewBtn('calendar', 'Calendar')}</div>${cal || S.all ? '' : html`<label class="check" style="margin:0"><input type="checkbox" aria-label="Show all bills"${showAll ? ' checked' : ''} data-onchange="App.billsAll(this.checked)"> Show all bills</label>`}</div>` : ''}${cal ? billCalendar(bills, cur) : html`<section class="panel flush">${bills.length ? html`${rows ? table(list) : html`${emptyNote(html`Nothing due in ${cur.label}.`)}`}${more}`
+  const sw = bills.length ? viewSwitch('View', html`${viewBtn(!cal, 'viewlist', 'List', html`data-onclick="App.billsView('list')"`)}${viewBtn(!!cal, 'viewcal', 'Calendar', html`data-onclick="App.billsView('calendar')"`)}`) : '';
+  paint(html`${head('Bills', 'About ' + money0(monthly) + ' a month across ' + active.length + ' active bill' + (active.length === 1 ? '' : 's'), html`${monthNav()}<button class="btn primary" data-onclick="App.billForm()">+ New bill</button>`, sw)}${bills.length && !cal && !S.all ? html`<label class="check" style="margin:-8px 0 20px"><input type="checkbox" aria-label="Show all bills"${showAll ? ' checked' : ''} data-onchange="App.billsAll(this.checked)"> Show all bills</label>` : ''}${cal ? billCalendar(bills, cur) : html`<section class="panel flush">${bills.length ? html`${rows ? '' : emptyNote(html`Nothing due in ${cur.label}.`)}${table(list)}`
       : emptyState('bills', 'No bills yet', 'Add rent, subscriptions or insurance and Money shows what is due next and keeps your safe-to-spend honest.', html`<button class="btn primary" data-onclick="App.billForm()">+ New bill</button>`)}</section>`}<div id="subsBox"></div><p class="sub-s" style="margin-top:16px">Firefly marks a bill paid when a transaction is linked to it — pick the bill in the transaction form, or let your rules do it.</p>`);
   const tok = S.tok;
   // The page may still be animating in when the answer arrives, so wait a moment for the box to exist
@@ -231,6 +231,7 @@ function billCalendar(bills: ApiData[], cur: Period) {
   const kpi = (label: string, v: number, cls = '') => kpiCard(label, money0(v), null, cls);
   return html`<div class="kpis">${kpi('Paid', sum.paid, 'pos')}${kpi('Still due', sum.due)}${sum.late ? kpi('Overdue', sum.late, 'neg') : ''}</div><section class="panel bcal"><div class="bcal-dow">${htmlList(weekOrder(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']).map(d => html`<span>${d}</span>`))}</div><div class="bcal-grid">${htmlList(cells)}</div></section><section class="panel bcal-agenda">${agenda ? html`<div class="list">${agenda}</div>` : html`${emptyNote(html`Nothing due in ${cur.label}.`)}`}</section><p class="sub-s" style="margin-top:12px">Amounts are each bill’s expected amount. Tap a paid bill to open the charge that paid it.</p>`;
 }
+function billsRest(b: HTMLElement) { const open = b.getAttribute('aria-expanded') !== 'true', body = b.closest('table')!.querySelector('.bills-rest'); b.setAttribute('aria-expanded', String(open)); if (body) (body as HTMLElement).hidden = !open; }
 function billsAll(on: boolean) { LS.set('billsAll', !!on); route(); }
 function billsView(v: string) { LS.set('billsView', v); location.hash = hashWith({ view: v }); }
 
@@ -385,6 +386,7 @@ const methods = {
   billRaise,
   billsView,
   billsAll,
+  billsRest,
 };
 Object.assign(App, methods);
 type Methods = typeof methods;
