@@ -319,7 +319,8 @@ function billCur() {
 async function saveBill() {
   const id = S.form.id, v = (x: string) => el<Field>(x).value.trim();
   const r = billPayload({ name: v('bl-name'), min: v('bl-min'), max: v('bl-max'), date: v('bl-date'), freq: v('bl-freq'), skip: v('bl-skip'), end: v('bl-end'), ext: v('bl-ext'), group: v('bl-group'),
-    notes: el<HTMLTextAreaElement>('bl-notes').value, active: el<HTMLInputElement>('bl-active').checked, currency: el('bl-cur') ? v('bl-cur') : S.form.cur0 || S.currency }, !!id);
+    notes: el<HTMLTextAreaElement>('bl-notes').value, active: el<HTMLInputElement>('bl-active').checked, currency: el('bl-cur') ? v('bl-cur') : S.form.cur0 || S.currency }, !!id,
+    { end: String(((S.billCache || {})[id] || {}).end_date || '').slice(0, 10), ext: String(((S.billCache || {})[id] || {}).extension_date || '').slice(0, 10) });
   if (!r.body) return formError(r.error!);
   const body = r.body;
   await busy(el('billSave'), async () => {

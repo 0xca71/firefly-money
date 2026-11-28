@@ -387,7 +387,7 @@
   .drawer footer .grow { flex: 1; }
   .split { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--card-pad) var(--card-pad) 4px; margin-bottom: var(--card-gap); }
   .split .split-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-weight: 600; font-size: var(--fs-sm); }
-  .form-err { background: var(--faint); color: var(--spend); border-radius: var(--r-md); padding: 12px 12px; margin-bottom: 16px; font-size: var(--fs-sm); }
+  .form-err { background: var(--faint); color: var(--spend); border-radius: var(--r-md); padding: 12px 12px; margin-bottom: 16px; font-size: var(--fs-sm); white-space: pre-line; }
   .hint { font-size: var(--fs-xs); color: var(--muted); margin: -8px 0 16px; }
   dialog { border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; background: var(--panel); color: var(--text); max-width: 400px; box-shadow: var(--shadow); }
   dialog::backdrop { background: rgba(20, 20, 18, .3); }

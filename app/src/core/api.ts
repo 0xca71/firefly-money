@@ -1,5 +1,6 @@
 import { type ApiData, S, arr, todayIso } from './base';
 import { LS } from './helpers';
+import { tidyErrors } from '../features/billform';
 import { progPages, progReq } from './progress';
 
 /* ================= API ================= */
@@ -173,7 +174,7 @@ async function apiRaw(u: URL, opt: ApiOpts): Promise<ApiData> {
   if (opt.as === 'text' && r.ok) return txt;
   let j: ApiData = null; try { j = txt ? JSON.parse(txt) : null; } catch (e) { /* not JSON */ }
   if (!r.ok) {
-    let msg = (j && j.errors && typeof j.errors === 'object') ? Object.values(j.errors as Record<string, string[]>).flat().join(' ') : (j && j.message) || ('Request failed (' + r.status + ')');
+    let msg = (j && j.errors && typeof j.errors === 'object') ? tidyErrors(j.errors as Record<string, string[]>) : (j && j.message) || ('Request failed (' + r.status + ')');
     if (r.status === 401) msg = 'Firefly III rejected the access token. Check FIREFLY_TOKEN in the app settings.';
     if (r.status === 404 && !j) msg = 'Not found';
     if (r.status === 409 && (!j || !j.message)) msg = 'Firefly refused because this is still in use.';

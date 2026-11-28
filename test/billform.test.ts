@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { billAmountOf, billCurrencies, billPayload, type BillInput } from '../app/src/features/billform';
+import { billAmountOf, billCurrencies, billPayload, tidyErrors, type BillInput } from '../app/src/features/billform';
 import { billPart, groupBills } from '../app/src/features/billparts';
 import { moneyIn, S } from '../app/src/core/base';
 import { readFileSync } from 'node:fs';
@@ -8,10 +8,23 @@ const ok: BillInput = { name: 'India Qardan', min: '100000', max: '100000', date
 const mk = (id: string, name: string, cur: string) => ({ id, attributes: { name, amount_min: '1', amount_max: '1', currency_code: cur, repeat_freq: 'monthly', pay_dates: [], paid_dates: [] } });
 
 describe('bill form payload', () => {
-  it('sends the currency, amounts as strings, and clears dates on an edit', () => {
+  it('sends the currency and amounts as strings, and no null dates when the bill has none', () => {
     const r = billPayload(ok, true);
     expect(r.body).toEqual({ name: 'India Qardan', amount_min: '100000', amount_max: '100000', date: '2026-12-05', repeat_freq: 'monthly', skip: 0, active: true, notes: '', object_group_title: '',
-      currency_code: 'INR', end_date: null, extension_date: null });
+      currency_code: 'INR' });
+  });
+  it('round-trips dates, and only clears a date that was set', () => {
+    const both = { ...ok, end: '2027-06-01', ext: '2027-05-01' };
+    expect(billPayload(both, true, { end: '2027-06-01', ext: '2027-05-01' }).body).toMatchObject({ end_date: '2027-06-01', extension_date: '2027-05-01' });
+    expect(billPayload(ok, true, { end: '2027-06-01', ext: '2027-05-01' }).body).toMatchObject({ end_date: null, extension_date: null });
+    const onlyExt = billPayload({ ...ok, end: '2027-06-01' }, true, { end: '2027-06-01' }).body!;
+    expect(onlyExt.end_date).toBe('2027-06-01'); expect('extension_date' in onlyExt).toBe(false);
+    expect(billPayload({ ...ok, currency: 'USD' }, true).body!.currency_code).toBe('USD');
+  });
+  it('tidies Firefly’s run-on validation reply', () => {
+    const e = ['The end date is not a valid date.', 'The end date must be a date after date.', 'The end date must be a date after 1970-01-02.', 'The end date must be a date before 2038-01-17.'];
+    expect(tidyErrors({ end_date: e, extension_date: e.map(x => x.replace('end', 'extension')) })).toBe('End date is not a valid date.\nExtension date is not a valid date.');
+    expect(tidyErrors({ end_date: ['The end date must be a date after date.', 'The end date must be a date after date.'] })).toBe('End date must be a date after date.');
   });
   it('a new bill only sends the dates it has', () => {
     const b = billPayload(ok, false).body!;
