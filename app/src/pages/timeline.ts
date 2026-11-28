@@ -1,6 +1,6 @@
 import { type Html, html, htmlList } from '../core/html';
 import { api } from '../core/api';
-import { absDiff, App, arr, fmtD, money0, monthRange, nowMonth, S, shortMoney, sumDiff, todayIso } from '../core/base';
+import { ALL_START, absDiff, App, arr, fmtD, money0, monthRange, nowMonth, S, shortMoney, sumDiff, todayIso } from '../core/base';
 import { head } from '../core/dom';
 import { type Account, isAsset, isLiab, lists } from '../core/lists';
 import { VIEWS, parseHash } from '../core/router';
@@ -93,7 +93,7 @@ function endCap() {
 }
 // The day of the oldest transaction: Firefly lists newest first, so it's the last one on the last page
 async function oldestTx() {
-  const q = { start: '1970-01-01', end: todayIso(), limit: 1 }, one = await api('/transactions', { params: { ...q, page: 1 } });
+  const q = { start: ALL_START, end: todayIso(), limit: 1 }, one = await api('/transactions', { params: { ...q, page: 1 } });
   const pages = (one && one.meta && one.meta.pagination && one.meta.pagination.total_pages) || 1;
   const last = pages > 1 ? await api('/transactions', { params: { ...q, page: pages } }) : one, g = arr(last)[0];
   return g ? String(g.attributes.transactions[0].date).slice(0, 10) : '';
