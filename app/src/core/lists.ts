@@ -12,9 +12,16 @@ export type Account = {
   // unconv: there's no rate (or converting is off), so the three are 0 and totals leave the account out.
   nat?: { balance: number, debt: number, opening: number, plan: Plan | null }, unconv?: boolean,      // plan: the planned payment as written in the notes (plan above is converted, for the planner and forecast)
 };
+// What a liability owes, as Firefly reports it: debt_amount (what Firefly III returns), else current_debt, else
+// current_balance (which for a loan can be stale or unrelated to the debt). Always positive; direction and sign are
+// ignored on purpose. Never filled from a cache.
+export function amountOwed(t: Record<string, unknown>): unknown {
+  for (const k of ['debt_amount', 'current_debt']) if (t[k] != null && t[k] !== '') return t[k];
+  return t.current_balance;
+}
 export function normAccount(a: ApiData): Account {
   const t = a.attributes || {}, code = String(t.currency_code || '');
-  const debtRaw = t.current_debt != null ? t.current_debt : t.current_balance;
+  const debtRaw = amountOwed(t);
   const plan = parsePlan(t.notes), nat = { balance: num(t.current_balance), debt: Math.abs(num(debtRaw)), opening: num(t.opening_balance), plan };
   const foreign = isForeign(code), bal = foreign ? convertToPrimary(t.current_balance, code) : nat.balance;
   const unconv = foreign && bal == null;
