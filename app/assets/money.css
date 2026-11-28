@@ -698,8 +698,8 @@
   /* ---------- Grouped transaction feed ---------- */
   .panel.flush { overflow: clip; }
   /* Rows are grids and each day is its own block, so a day's header pushes the previous one away while scrolling */
-  .tbl.feed { contain: none; display: block; --cols: minmax(0, 2.2fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(110px, auto); }
-  .tbl.feed.has-sel { --cols: 44px minmax(0, 2.2fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(110px, auto); }
+  .tbl.feed { contain: none; display: block; --cols: minmax(0, 2.2fr) minmax(0, 1.4fr) minmax(0, 1fr) 150px; }
+  .tbl.feed.has-sel { --cols: 44px minmax(0, 2.2fr) minmax(0, 1.4fr) minmax(0, 1fr) 150px; }
   .tbl.feed tbody.day { display: block; }
   .tbl.feed tr { display: grid; grid-template-columns: var(--cols); }
   .tbl.feed tr.dayhead { display: block; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 3; }

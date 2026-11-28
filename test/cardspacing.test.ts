@@ -40,3 +40,13 @@ describe('insight scroller shadow room', () => {
     expect(css).toMatch(/\.insights > \.insight \{ pointer-events: auto; \}/);
   });
 });
+
+describe('transaction rows share column tracks', () => {
+  it('never sizes a feed column to its own row content', () => {
+    for (const sel of ['.tbl.feed', '.tbl.feed.has-sel']) {
+      const cols = rule(sel).match(/--cols: ([^;]+);/)![1];
+      expect(cols, sel).not.toMatch(/\bauto\b|max-content|min-content|fit-content/);
+      expect(cols, sel).toContain('150px');
+    }
+  });
+});
