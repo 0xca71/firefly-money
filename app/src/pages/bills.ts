@@ -7,7 +7,8 @@ import { normGroup } from '../core/feed';
 import { LS, addDays, daysBetween } from '../core/helpers';
 import { invalidate, lists } from '../core/lists';
 import { inPrimary, isForeign } from '../core/fx';
-import { newTx } from '../features/txform';
+import { blankSplit, newTx, renderTxForm } from '../features/txform';
+import { type BillItem, billPart, groupBills } from '../features/billparts';
 import { VIEWS, hashWith, parseHash, route } from '../core/router';
 import { billRises, type Charge, findRecurring } from '../features/subs';
 import { auditSubs } from '../features/subaudit';
@@ -24,17 +25,36 @@ export const billAmount = (at: ApiData) => inPrimary(at.amount_avg != null ? num
    (billsFrom), so a payment made just before it arrives in paid_dates. Each payment then settles the due date it is paying for:
    the next one on or after it, when it falls in the nearer half of the cycle before that date (paid early, past or still to come). It can also list dates
    past the end of the range (a yearly bill's next date), so a page about one period keeps only the dates in it. */
-export function billDueDates(at: ApiData, range?: { start?: string, end?: string }) {
-  const due = [...new Set<string>((at.pay_dates || []).map((d: unknown) => String(d).slice(0, 10)))].sort();
-  const free = (at.paid_dates || []).map((p: ApiData) => String(p.date).slice(0, 10)).sort();
-  const open = due.filter(d => {
-    const prev = cycleBefore(at, d), mid = addDays(prev, Math.floor(daysBetween(prev, d) / 2)), i = free.findIndex((x: string) => x <= d && x > prev && x >= mid);
-    if (i < 0) return true;
-    free.splice(i, 1);
-    return false;
-  });
-  return open.filter(d => (!range || !range.start || d >= range.start) && (!range || !range.end || d <= range.end));
+export type Due = { date: string, state: 'open' | 'part' | 'paid', got: number, payments: ApiData[] }
+// What a payment covered, in the bill's currency: its own amount, or the foreign amount when the bill's currency is that one. null when it
+// can't be told (an INR payment for a USD bill with no USD amount): the link to the bill is then taken as it is.
+export function billPayAmount(at: ApiData, p: ApiData): number | null {
+  if (p.amount == null || p.amount === '') return null;
+  if (!p.currency_code || p.currency_code === at.currency_code) return num(p.amount);
+  return p.foreign_currency_code === at.currency_code && p.foreign_amount != null ? num(p.foreign_amount) : null;
 }
+/* Every due date Firefly lists for a bill, with the payments that settle it. Each linked payment belongs to the due date whose half-cycle window it
+   falls in (from half a cycle before the date to half a cycle before the next), so a payment made early counts for the date it was early for, and
+   a bill paid in several parts has all of them on one date. A date is paid once the payments cover its lowest amount (within 10%, since that is
+   the least the bill is expected to cost); a payment in another currency with no amount in the bill's own can't be checked, so its link counts. */
+export function billDues(at: ApiData): Due[] {
+  const dates = [...new Set<string>((at.pay_dates || []).map((d: unknown) => String(d).slice(0, 10)))].sort();
+  const pays = (at.paid_dates || []).map((p: ApiData) => ({ p, d: String(p.date).slice(0, 10) }));
+  const min = num(at.amount_min);
+  return dates.map(d => {
+    const lo = half(cycleStep(at, d, -1), d), hi = half(d, cycleStep(at, d, 1));
+    const mine = pays.filter((x: { d: string }) => x.d >= lo && x.d < hi).map((x: { p: ApiData }) => x.p), amts = mine.map((p: ApiData) => billPayAmount(at, p));
+    const got = amts.reduce((s: number, x: number | null) => s + (x || 0), 0);
+    const state = !mine.length ? 'open' : amts.some((x: number | null) => x === null) || got >= min * 0.9 ? 'paid' : 'part';
+    return { date: d, state, got, payments: mine } as Due;
+  });
+}
+const half = (a: string, b: string) => addDays(a, Math.floor(daysBetween(a, b) / 2));
+const inRange = (d: string, range?: { start?: string, end?: string }) => (!range || !range.start || d >= range.start) && (!range || !range.end || d <= range.end);
+/* A bill's due dates still to pay in `range`: Firefly lists the dates after the latest payment; those a payment already covers (paid early, or in parts) are left out. */
+export const billDueDates = (at: ApiData, range?: { start?: string, end?: string }) => billDues(at).filter(x => x.state !== 'paid' && inRange(x.date, range)).map(x => x.date);
+/* The due dates in `range` that payments have covered (the Dec 1 date a bill was paid for on Nov 28) */
+export const billSettled = (at: ApiData, range: { start?: string, end?: string }) => billDues(at).filter(x => x.state === 'paid' && inRange(x.date, range));
 /* Firefly lists about 32 due dates at most, so a daily or weekly bill runs out long before a long forecast does: carry on
    at the bill's own rhythm from the last one it listed */
 export function billDatesTo(at: ApiData, to: string) {
@@ -47,12 +67,12 @@ export function billDatesTo(at: ApiData, to: string) {
 /* The payments inside a period (Firefly's paid_dates may reach back before it, see billsFrom) */
 export const billPaidIn = (at: ApiData, range: { start: string, end: string }) =>
   (at.paid_dates || []).filter((p: ApiData) => { const d = String(p.date).slice(0, 10); return d >= range.start && d <= range.end; });
-function cycleBefore(at: ApiData, d: string): string {
-  const st = STEP[at.repeat_freq], k = (at.skip || 0) + 1;
+function cycleStep(at: ApiData, d: string, dir: 1 | -1): string {
+  const st = STEP[at.repeat_freq], k = ((at.skip || 0) + 1) * dir;
   if (!st) return d;
   const [mo, dd] = st;
-  if (!mo) return addDays(d, -dd * k);
-  const y = +d.slice(0, 4), m = +d.slice(5, 7) - 1 - mo * k, day = +d.slice(8, 10);
+  if (!mo) return addDays(d, dd * k);
+  const y = +d.slice(0, 4), m = +d.slice(5, 7) - 1 + mo * k, day = +d.slice(8, 10);
   return isoDate(new Date(y, m, Math.min(day, new Date(y, m + 1, 0).getDate()), 12));
 }
 /* The next date a bill is due on or after `from`. Firefly doesn't always send next_expected_match, and pay_dates only covers the range asked
@@ -82,7 +102,9 @@ export const carriedDue = (at: ApiData, cur: { start: string }, t: string) => bi
 /* A bill belongs in a month's list when it has a due date or a payment in it, or an earlier date still unpaid. The rest is "not due this month" */
 export function billScope(bills: ApiData[], cur: { start: string, end: string }, t: string) {
   const due: ApiData[] = [], rest: ApiData[] = [];
-  bills.forEach(b => { const at = b.attributes; (at.active !== false && (billDueDates(at, cur).length || billPaidIn(at, cur).length || carriedDue(at, cur, t)) ? due : rest).push(b); });
+  const inMonth = (b: ApiData) => { const at = b.attributes; return at.active !== false && !!(billDueDates(at, cur).length || billPaidIn(at, cur).length || billSettled(at, cur).length || carriedDue(at, cur, t)); };
+  // The parts of a split bill stay together: all of them are in the month's list when any one is
+  groupBills(bills).forEach(i => (i.parts.some(inMonth) ? due : rest).push(...i.parts));
   return { due, rest };
 }
 VIEWS.bills = async (r, paint) => {
@@ -96,15 +118,47 @@ VIEWS.bills = async (r, paint) => {
   const grp = (b: ApiData) => b.attributes.object_group_title || '';
   const t = todayIso(), showAll = S.all || !!LS.get('billsAll', false), { due: dueNow, rest } = billScope(bills, cur, t);
   const list = showAll ? bills : dueNow;
-  const rowsOf = (items: ApiData[]) => htmlList(items.sort((a, b) => grp(a).localeCompare(grp(b)) || (billDueDates(a.attributes, cur)[0] || carriedDue(a.attributes, cur, t) || '9').localeCompare(billDueDates(b.attributes, cur)[0] || carriedDue(b.attributes, cur, t) || '9')).map((b, i, all) => {
-    const heading = grp(b) && (i === 0 || grp(all[i - 1]) !== grp(b)) ? html`<tr><td colspan="4" class="eyebrow" style="padding-top:20px">${grp(b)}</td></tr>` : '';
-    const at = b.attributes, dues = billDueDates(at, cur), paidN = billPaidIn(at, cur).length, due = dues[0] || (paidN ? '' : carriedDue(at, cur, t)), paid = paidN && !due ? paidN : 0;
-    const f = FREQ[at.repeat_freq] || [at.repeat_freq, 1], every = (at.skip ? 'Every ' + (at.skip + 1) + ' ' + f[0] + 's' : 'Every ' + f[0]);
-    const status = at.active === false ? html`<span class="chip">Inactive</span>` : paid ? html`<span class="chip good">Paid this month</span>` :
-      due ? html`${due < t ? html`<span class="chip bad">Overdue since ${fmtDay(due)}</span>` : html`<span class="chip warn">Due ${fmtDay(due)}</span>`}${paidN ? html` <span class="sub-s">${paidN} of ${paidN + dues.length} paid</span>` : ''}` : (next => html`<span class="chip">${next ? 'Next ' + fmtDate(next) : at.end_date && String(at.end_date).slice(0, 10) < t ? 'Ended' : 'Next —'}</span>`)(nextBillDate(at, cur.start > t ? cur.start : t));
-    const fc = isForeign(at.currency_code) ? String(at.currency_code) : '', amt = fc ? moneyIn(num(at.amount_min), fc) + (num(at.amount_min) === num(at.amount_max) ? '' : '–' + moneyIn(num(at.amount_max), fc)) + ' · ' + approx(billAmount(at)) : num(at.amount_min) === num(at.amount_max) ? money(num(at.amount_min)) : money0(num(at.amount_min)) + '–' + money0(num(at.amount_max));
-    return html`${heading}<tr${at.active === false ? html` style="opacity:.5"` : ''}><td><a class="desc" href="#/transactions?bill=${b.id}" style="text-decoration:none">${at.name}</a><div class="sub-s">${every}${billEnds(at)}</div><div class="show-s">${status}</div></td><td class="hide-s">${status}</td><td class="amt">${amt}</td><td class="act">${at.active !== false && !paid ? html`<button class="btn small primary" data-onclick="App.billPay('${b.id}')">Pay now</button> ` : ''}<button class="btn small" data-onclick="App.billForm('${b.id}')">Edit</button></td></tr>`;
-  }));
+  // Where a bill stands in the month: its next unpaid date, and whether payments (even early ones for a date in the month) have covered it
+  const info = (b: ApiData) => {
+    const at = b.attributes, dues = billDues(at).filter(x => x.state !== 'paid' && inRange(x.date, cur)), settled = billSettled(at, cur), paidN = billPaidIn(at, cur).length;
+    const due = dues[0] ? dues[0].date : (paidN || settled.length ? '' : carriedDue(at, cur, t));
+    return { b, at, dues, paidN, due, paid: (paidN || settled.length) && !due ? paidN || settled.length : 0, early: !paidN && !!settled.length, got: dues[0] && dues[0].state === 'part' ? dues[0].got : 0 };
+  };
+  type Info = ReturnType<typeof info>;
+  const statusOf = (x: Info, parts = 0) => {
+    const { at, dues, paidN, due, paid, early, got } = x;
+    const tail = parts ? html` <span class="sub-s">· ${parts} parts</span>` : '';
+    return at.active === false ? html`<span class="chip">Inactive</span>` : paid ? html`<span class="chip good">${early ? 'Paid early' : 'Paid this month'}</span>${tail}` :
+      due ? html`${due < t ? html`<span class="chip bad">Overdue since ${fmtDay(due)}</span>` : html`<span class="chip warn">Due ${fmtDay(due)}</span>`}${got ? html` <span class="sub-s">${money(got)} of ${money(num(at.amount_min))} paid</span>` : paidN ? html` <span class="sub-s">${paidN} of ${paidN + dues.length} paid</span>` : ''}${tail}` : (next => html`<span class="chip">${next ? 'Next ' + fmtDate(next) : at.end_date && String(at.end_date).slice(0, 10) < t ? 'Ended' : 'Next —'}</span>${tail}`)(nextBillDate(at, cur.start > t ? cur.start : t));
+  };
+  const amtOf = (at: ApiData) => {
+    const fc = isForeign(at.currency_code) ? String(at.currency_code) : '';
+    return fc ? moneyIn(num(at.amount_min), fc) + (num(at.amount_min) === num(at.amount_max) ? '' : '–' + moneyIn(num(at.amount_max), fc)) + ' · ' + approx(billAmount(at)) : num(at.amount_min) === num(at.amount_max) ? money(num(at.amount_min)) : money0(num(at.amount_min)) + '–' + money0(num(at.amount_max));
+  };
+  const everyOf = (at: ApiData) => { const f = FREQ[at.repeat_freq] || [at.repeat_freq, 1]; return at.skip ? 'Every ' + (at.skip + 1) + ' ' + f[0] + 's' : 'Every ' + f[0]; };
+  const rowOf = (x: Info, part = false, key = '') => {
+    const { b, at, paid } = x, status = statusOf(x);
+    return html`<tr${at.active === false ? html` style="opacity:.5"` : ''}${part ? html` class="bill-part" data-parts="${key}" hidden` : ''}><td><a class="desc" href="#/transactions?bill=${b.id}" style="text-decoration:none">${at.name}</a><div class="sub-s">${everyOf(at)}${billEnds(at)}</div><div class="show-s">${status}</div></td><td class="hide-s">${status}</td><td class="amt">${amtOf(at)}</td><td class="act">${at.active !== false && !paid ? html`<button class="btn small primary" data-onclick="App.billPay('${b.id}')">Pay now</button> ` : ''}<button class="btn small" data-onclick="App.billForm('${b.id}')">Edit</button></td></tr>`;
+  };
+  // A bill split into parts is one row: the total, the earliest unpaid date and how many parts are paid. It opens in place to the parts, each with its own Pay now and Edit.
+  const groupRow = (item: BillItem) => {
+    const xs = item.parts.map(info), live = xs.filter(x => x.at.active !== false), open = live.filter(x => !x.paid), pending = open.filter(x => x.due).sort((a, c) => a.due.localeCompare(c.due)), n = xs.length;
+    const total = xs.reduce((s, x) => s + billAmount(x.at), 0), paidParts = live.filter(x => x.paid).length, lead = pending[0] || open[0] || xs[0];
+    const status = !live.length ? html`<span class="chip">Inactive</span>` : !open.length ? html`<span class="chip good">${xs.every(x => x.early) ? 'Paid early' : 'Paid this month'}</span> <span class="sub-s">· ${n} parts</span>` :
+      pending.length ? html`${pending[0].due < t ? html`<span class="chip bad">Overdue since ${fmtDay(pending[0].due)}</span>` : html`<span class="chip warn">Due ${fmtDay(pending[0].due)}</span>`} <span class="sub-s">${paidParts ? paidParts + ' of ' + n + ' paid' : n + ' parts'}</span>` : statusOf(lead, n);
+    const pay = pending.map(x => x.b.id), same = new Set(xs.map(x => x.at.currency_code)).size === 1;
+    const money$ = same && !isForeign(xs[0].at.currency_code) ? money(total) : approx(total);
+    const heading = html`<tr><td><button type="button" class="link desc bill-parts-toggle" aria-expanded="false" data-onclick="App.billParts('${item.key}', this)">${item.name}<span class="chev" aria-hidden="true"> ›</span></button><div class="sub-s">${everyOf(xs[0].at)} · ${n} parts</div><div class="show-s">${status}</div></td><td class="hide-s">${status}</td><td class="amt">${money$}</td><td class="act">${pay.length ? html`<button class="btn small primary" data-onclick="App.billPayAll('${pay.join(',')}')">${pay.length > 1 ? 'Pay all' : 'Pay now'}</button> ` : ''}<button class="btn small" data-onclick="App.billParts('${item.key}', this)">Parts</button></td></tr>`;
+    return html`${heading}${htmlList(xs.map(x => rowOf(x, true, item.key)))}`;
+  };
+  const rowsOf = (items: ApiData[]) => {
+    const earliest = (i: BillItem) => i.parts.map(p => info(p)).map(x => x.due).filter(Boolean).sort()[0] || '9';
+    const gs = groupBills(items).sort((a, c) => grp(a.parts[0]).localeCompare(grp(c.parts[0])) || earliest(a).localeCompare(earliest(c)));
+    return htmlList(gs.map((g, i) => {
+      const heading = grp(g.parts[0]) && (i === 0 || grp(gs[i - 1].parts[0]) !== grp(g.parts[0])) ? html`<tr><td colspan="4" class="eyebrow" style="padding-top:20px">${grp(g.parts[0])}</td></tr>` : '';
+      return html`${heading}${g.parts.length > 1 ? groupRow(g) : rowOf(info(g.parts[0]))}`;
+    }));
+  };
   const table = (items: ApiData[], headRow = true) => html`<table class="tbl bills-tbl">${headRow ? html`<thead><tr><th>Bill</th><th class="hide-s">${S.all ? 'This month’s status' : cur.label}</th><th class="r">Amount</th><th></th></tr></thead>` : ''}<tbody>${rowsOf(items)}</tbody></table>`;
   const rows = list.length;
   // What isn't due this month stays one tap away, with its count, so nothing is hidden silently
@@ -128,15 +182,26 @@ VIEWS.bills = async (r, paint) => {
 // Firefly gives each bill the charges that paid it in the month (paid_dates) and its due dates still unpaid (pay_dates,
 // which never include the paid ones). Those are still due, or overdue once the day has passed. Only the month's own dates count.
 type BillState = 'paid' | 'due' | 'late';
-export type BillDay = { id: string, name: string, amt: number, state: BillState, gid?: string };
+export type BillDay = { id: string, name: string, amt: number, state: BillState, gid?: string, key?: string, n?: number };
 export function billDays(bills: ApiData[], t: string, range: { start: string, end: string }) {
   const days: Record<string, BillDay[]> = {}, sum = { paid: 0, due: 0, late: 0 };
+  const keyOf: Record<string, BillItem> = {};
+  groupBills(bills).forEach(i => i.parts.forEach(p => { keyOf[String(p.id)] = i; }));
   bills.filter(b => b.attributes.active !== false).forEach(b => {
-    const at = b.attributes, amt = billAmount(at), paid = at.paid_dates || [];
-    const put = (d: string, x: { state: BillState, gid?: string }) => { (days[d] = days[d] || []).push({ id: String(b.id), name: at.name, amt, ...x }); sum[x.state] += amt; };
-    paid.map((p: ApiData) => ({ d: String(p.date).slice(0, 10), gid: String(p.transaction_group_id || '') })).filter((p: { d: string }) => p.d >= range.start && p.d <= range.end)
-      .forEach((p: { d: string, gid: string }) => put(p.d, { state: 'paid', gid: p.gid }));
-    billDueDates(at, range).forEach(d => put(d, { state: d < t ? 'late' : 'due' }));
+    const at = b.attributes, amt = billAmount(at), paid = at.paid_dates || [], item = keyOf[String(b.id)], split = item && item.parts.length > 1;
+    // What a payment covered: its own amount in the bill's currency. One in another currency with no such amount takes what is left of the bill's amount on its date.
+    const share = new Map<ApiData, number>();
+    billDues(at).forEach(x => { const known = x.payments.map(p => billPayAmount(at, p)), rest = x.payments.filter((_p: ApiData, i: number) => known[i] === null);
+      const left = Math.max(0, amt - known.reduce((s: number, v: number | null) => s + (v || 0), 0)); rest.forEach((p: ApiData) => share.set(p, left / rest.length)); });
+    const put = (d: string, x: { state: BillState, gid?: string }, a: number) => {
+      const list = (days[d] = days[d] || []), same = list.find(y => y.state === x.state && y.key === (item ? item.key : String(b.id)));
+      sum[x.state] += a;
+      if (same) { same.amt += a; same.n = (same.n || 1) + (split ? 1 : 0); return; }
+      list.push({ id: String(b.id), name: split ? item.name : at.name, amt: a, key: item ? item.key : String(b.id), n: 1, ...x });
+    };
+    paid.filter((p: ApiData) => { const d = String(p.date).slice(0, 10); return d >= range.start && d <= range.end; })
+      .forEach((p: ApiData) => { const own = billPayAmount(at, p); put(String(p.date).slice(0, 10), { state: 'paid', gid: String(p.transaction_group_id || '') }, own != null ? own : share.has(p) ? share.get(p)! : amt); });
+    billDueDates(at, range).forEach(d => put(d, { state: d < t ? 'late' : 'due' }, amt));
   });
   Object.values(days).forEach(list => list.sort((a, b) => a.name.localeCompare(b.name)));
   return { days, sum };
@@ -146,11 +211,11 @@ function billCalendar(bills: ApiData[], cur: Period) {
   const t = todayIso(), { days, sum } = billDays(bills, t, cur);
   // A paid bill opens the charge that paid it; one still due opens the bill
   const pill = (x: BillDay) => {
-    const cls = 'bpill ' + CAL_STATE[x.state][0], tip = x.name + ' · ' + CAL_STATE[x.state][1] + ' · ' + money(x.amt), inner = html`<span class="nm">${x.name}</span><span class="num">${money0(x.amt)}</span>`;
+    const cls = 'bpill ' + CAL_STATE[x.state][0], tip = x.name + (x.n! > 1 ? ' (' + x.n + ' parts)' : '') + ' · ' + CAL_STATE[x.state][1] + ' · ' + money(x.amt), inner = html`<span class="nm">${x.name}</span><span class="num">${money0(x.amt)}</span>`;
     return x.gid ? html`<button type="button" class="${cls}" title="${tip}" data-onclick="App.editTx('${x.gid}')">${inner}</button>` : html`<button type="button" class="${cls}" title="${tip}" data-onclick="App.billForm('${x.id}')">${inner}</button>`;
   };
   const row = (x: BillDay) => {
-    const inner = html`<span class="name">${x.name} <span class="chip ${CAL_STATE[x.state][0]}">${CAL_STATE[x.state][1]}</span></span><span class="num">${money(x.amt)}</span>`;
+    const inner = html`<span class="name">${x.name}${x.n! > 1 ? ' · ' + x.n + ' parts' : ''} <span class="chip ${CAL_STATE[x.state][0]}">${CAL_STATE[x.state][1]}</span></span><span class="num">${money(x.amt)}</span>`;
     return x.gid ? html`<button type="button" class="row" data-onclick="App.editTx('${x.gid}')">${inner}</button>` : html`<button type="button" class="row" data-onclick="App.billForm('${x.id}')">${inner}</button>`;
   };
   // The month's own days, from where it starts (a month can start on any day, see cycleDay) to where it ends
@@ -271,6 +336,32 @@ async function billPay(id: string) {
     category: last && last.category_name || '', budget: last && last.budget_id ? String(last.budget_id) : '', ...(own ? { account: own } : {}) });
 }
 
+/* Pay all: every unpaid part of a split bill as one transaction with a split for each part (each linked to its own bill), in the form to confirm.
+   Parts paid from different accounts are paid one by one from the expanded rows instead. */
+async function billPayAll(ids: string) {
+  const list = ids.split(',').filter(i => S.billCache && S.billCache[i]);
+  if (list.length < 2) { if (list[0]) await billPay(list[0]); return; }
+  await billPay(list[0]);
+  const f = S.form, cache = S.billCache!;
+  if (!f || f.splits.length !== 1) return;
+  list.slice(1).forEach(id => {
+    const at = cache[id], amount = at.amount_avg != null ? num(at.amount_avg) : (num(at.amount_min) + num(at.amount_max)) / 2;
+    f.splits.push({ ...blankSplit(), description: at.name, amount: String(Math.round(amount * 100) / 100), counter: f.splits[0].counter, bill: id, category: f.splits[0].category, budget: f.splits[0].budget });
+  });
+  const base = billPart(cache[list[0]].name);
+  f.title = base ? base.base : cache[list[0]].name;
+  renderTxForm();
+}
+// Opens or closes the parts of a split bill in place: the rows are already on the page, so nothing is redrawn
+function billParts(key: string, from?: HTMLElement) {
+  const rows = [...document.querySelectorAll<HTMLElement>('tr.bill-part')].filter(r => r.dataset.parts === key);
+  const open = !!rows.length && rows[0].hidden;
+  rows.forEach(r => { r.hidden = !open; });
+  const tr = from && from.closest('tr');
+  const btn = tr && tr.querySelector<HTMLElement>('.bill-parts-toggle');
+  if (btn) btn.setAttribute('aria-expanded', String(open));
+}
+
 // Pay now on a credit card (Overview): a transfer into the card for what is owed; nothing is saved until the form is confirmed
 async function cardPay(id: string) {
   await lists();
@@ -285,6 +376,8 @@ async function cardPay(id: string) {
 const methods = {
   billForm,
   billPay,
+  billPayAll,
+  billParts,
   cardPay,
   saveBill,
   subAdd,

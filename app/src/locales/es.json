@@ -3752,5 +3752,9 @@
   "Couldn’t reach the server": "No se pudo conectar con el servidor",
   "Not due this month": "No vencen este mes",
   "Show all bills": "Mostrar todas las facturas",
-  "Nothing due in {month}.": "Nada vence en {month}."
+  "Nothing due in {month}.": "Nada vence en {month}.",
+  "Paid early": "Pagado antes",
+  "{count} parts": "{count} partes",
+  "Pay all": "Pagar todo",
+  "Parts": "Partes"
 }

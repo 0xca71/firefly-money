@@ -3752,5 +3752,9 @@
   "Couldn’t reach the server": "Server nicht erreichbar",
   "Not due this month": "Diesen Monat nicht fällig",
   "Show all bills": "Alle Rechnungen anzeigen",
-  "Nothing due in {month}.": "Nichts fällig im {month}."
+  "Nothing due in {month}.": "Nichts fällig im {month}.",
+  "Paid early": "Früher bezahlt",
+  "{count} parts": "{count} Teile",
+  "Pay all": "Alle zahlen",
+  "Parts": "Teile"
 }

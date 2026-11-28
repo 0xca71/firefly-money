@@ -20,7 +20,8 @@ import { activityPanel, activityRange, barChart, categoryTagBreakdown, paceChart
 import { type NetWorthPoint, nwGear, nwLine, nwOptsForm, nwWords } from '../features/networth';
 import { bindSwipe } from '../features/phone';
 import { drafts } from '../features/txform';
-import { billAmount, billDueDates, billsFrom, subCharges } from './bills';
+import { billAmount, billDueDates, billSettled, billsFrom, subCharges } from './bills';
+import { groupBills } from '../features/billparts';
 import { auditSubs } from '../features/subaudit';
 import { subAuditTile } from '../features/subauditview';
 import { fcHorizon } from './forecast';
@@ -434,11 +435,16 @@ function billsMini(bills: ApiData[], days = 45, max = 0) {
   // A bill with no due date in the window falls back to Firefly's "next expected" date, which can be months
   // away, so only keep dates that really fall within the days this card is about (45 at most: what's fetched).
   const t = todayIso(), end = addDays(t, Math.min(45, days));
-  const up = bills.filter(b => b.attributes.active !== false).map(b => ({ b, next: billDueDates(b.attributes)[0] || String(b.attributes.next_expected_match || '').slice(0, 10) }))
+  // A date a payment already covered (paid early, or in parts) is not coming up, even when Firefly still expects it
+  const nextOf = (b: ApiData) => { const at = b.attributes, nm = String(at.next_expected_match || '').slice(0, 10); return billDueDates(at)[0] || (nm && !billSettled(at, { start: nm, end: nm }).length ? nm : ''); };
+  const live = bills.filter(b => b.attributes.active !== false).map(b => ({ b, next: nextOf(b) }));
+  const nextById = Object.fromEntries(live.map(x => [String(x.b.id), x.next]));
+  // The parts of a split bill are one row: the earliest date, the total, Pay all
+  const up = groupBills(live.map(x => x.b)).map(i => { const ds = i.parts.map(p => nextById[String(p.id)]).filter(Boolean).sort(); return { i, next: ds[0] || '', pay: i.parts.filter(p => billDueDates(p.attributes)[0]).map(p => String(p.id)) }; })
     .filter(x => x.next && x.next <= end).sort((a, b) => a.next.localeCompare(b.next));
-  S.billCache = { ...S.billCache, ...Object.fromEntries(up.map(x => [String(x.b.id), x.b.attributes])) };      // for Pay now
+  S.billCache = { ...S.billCache, ...Object.fromEntries(up.flatMap(x => x.i.parts.map(p => [String(p.id), p.attributes]))) };      // for Pay now
   const more = max && up.length > max ? up.length - max : 0;      // (the tile shows the first few, All bills the rest)
-  const rows = htmlList(up.slice(0, more ? max - 1 : undefined).map(({ b, next }) => html`<div class="row"><span class="name">${b.attributes.name}<br><span class="sub-s">${next < t ? html`<span class="up">Overdue since ${fmtDate(next)}</span>` : 'Due ' + fmtDate(next)}</span></span><span class="bill-end"><span class="num">${money(billAmount(b.attributes))}</span>${billDueDates(b.attributes)[0] ? html`<button class="btn small primary" data-onclick="App.billPay('${b.id}')">Pay now</button>` : ''}</span></div>`));
+  const rows = htmlList(up.slice(0, more ? max - 1 : undefined).map(({ i, next, pay }) => html`<div class="row"><span class="name">${i.name}<br><span class="sub-s">${next < t ? html`<span class="up">Overdue since ${fmtDate(next)}</span>` : 'Due ' + fmtDate(next)}${i.parts.length > 1 ? ' · ' + i.parts.length + ' parts' : ''}</span></span><span class="bill-end"><span class="num">${money(i.parts.reduce((s, p) => s + billAmount(p.attributes), 0))}</span>${pay.length ? html`<button class="btn small primary" data-onclick="App.billPayAll('${pay.join(',')}')">${pay.length > 1 ? 'Pay all' : 'Pay now'}</button>` : ''}</span></div>`));
   return html`<section class="panel">${panelHead('Coming up', html`Bills due in the next ${Math.min(45, days)} days`, { href: '#/bills', label: 'All bills' })}${rows ? html`<div class="list">${rows}${more ? html`<a class="row more" href="#/bills"><span class="name">${more + 1} more</span><span class="neutral">→</span></a>` : ''}</div>` : html`${emptyNote('Nothing due soon.')}`}</section>`;
 }
 
