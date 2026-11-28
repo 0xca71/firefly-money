@@ -44,7 +44,7 @@ async function netWorthHistory(): Promise<NetWorthPoint[]> {
 export async function netWorthOn(days: string[]): Promise<NetWorthPoint[]> {
   const L = await lists(), t = todayIso();
   const own = L.accounts.filter(a => a.active && a.netWorth && (isAsset(a) || isLiab(a))), ids = new Set(own.map(a => a.id));
-  // A liability's debt is Firefly's current_debt, which isn't reported for past days; the dated balance is, so past
+  // A liability's debt is Firefly's debt_amount (see amountOwed), which isn't reported for past days; the dated balance is, so past
   // debts are the dated balance shifted by however much the two differ today.
   const shift = Object.fromEntries(own.filter(isLiab).map(a => [a.id, a.debt - Math.abs(a.balance)]));
   const total = (accts: Account[]) => {

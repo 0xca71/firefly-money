@@ -61,8 +61,10 @@ function countUp() {
     requestAnimationFrame(step);
   });
 }
+const charted = new WeakSet<Element>();       // a chart that stays on screen through a redraw is bound once
 function bindChart() {
   document.querySelectorAll<HTMLElement>('#view svg.flowchart').forEach(svg => {
+    if (charted.has(svg)) return; charted.add(svg);
     svg.addEventListener('mousemove', e => {
       const hit = (e.target as HTMLElement).closest && (e.target as HTMLElement).closest<HTMLElement>('[data-i]'); const tip = el('tip');
       if (!hit) { tip.hidden = true; return; }

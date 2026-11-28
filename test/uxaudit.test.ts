@@ -23,7 +23,7 @@ describe('UI UX Pro Max audit fixes', () => {
 describe('Motion fluidity', () => {
   it('uses shared decelerating easing for page, card, drawer and press motion', () => {
     expect(css).toContain('--ease-out: cubic-bezier(.2, .8, .2, 1)');
-    expect(css).toContain('#view.enter > * { animation: fadeUp var(--dur-base) var(--ease-out) both; }');
+    expect(css).toContain('#view.enter > .pg > :not(.tabs) { animation: fadeUp var(--dur-base) var(--ease-out) both; }');
     expect(css).toContain('transform var(--dur-slow) var(--ease-glide)');
     expect(css).toMatch(/\.btn, \.round[^}]*transform var\(--dur-fast\) var\(--ease-out\)/);
     expect(css).not.toMatch(/\.drawer \{[^}]*transition: transform \.2\d?s ease;/);

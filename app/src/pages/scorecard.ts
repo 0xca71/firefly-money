@@ -33,7 +33,9 @@ export async function loadScore(): Promise<Score | null> {
     const [bc, bp, assetsThen, liabThen] = await Promise.all([countBills(curR), countBills(prevR),
       optional(getAll('/accounts', { type: 'asset', date: prevR.end })), optional(getAll('/accounts', { type: 'liabilities', date: prevR.end }))]);
     const cash = (xs: ReturnType<typeof normAccount>[]): Acct[] => xs.filter(a => a.active && a.netWorth && isAsset(a) && !isCard(a));
-    const owed = (xs: ReturnType<typeof normAccount>[]) => xs.filter(a => a.active && a.netWorth && isLiab(a)).reduce((s, a) => s + Math.abs(a.balance), 0);
+    // Now: the debt Firefly reports. Six months ago: the dated balance, shifted by how far today's debt and balance differ (as the net worth tile does)
+    const shift = Object.fromEntries(L.accounts.filter(isLiab).map(a => [a.id, a.debt - Math.abs(a.balance)]));
+    const owed = (xs: ReturnType<typeof normAccount>[], then = false) => xs.filter(a => a.active && a.netWorth && isLiab(a)).reduce((s, a) => s + (then ? Math.abs(a.balance) + (shift[a.id] || 0) : a.debt), 0);
     const splits = (gs: typeof wd, type: string) => gs.map(normGroup).flatMap(g => g.splits.filter(x => x.type === type));
     const out = splits(wd, 'withdrawal'), inc = splits(dp, 'deposit');
     const tx = (x: (typeof out)[number]): Tx => ({ date: String(x.date).slice(0, 10), amount: x.amount, category: x.category || '', desc: x.description || '', payee: x.destination_name || '' });
@@ -42,7 +44,7 @@ export async function loadScore(): Promise<Score | null> {
       charges: out.map(x => ({ date: String(x.date).slice(0, 10), amount: x.amount, payeeId: x.destination_id, payee: x.destination_name || '', billId: x.bill_id || undefined })),
       bills: bc && bp ? { cur: bc, prev: bp } : null,
       cash: { now: cash(L.accounts), ago: assetsThen ? cash(assetsThen.map(normAccount)) : null },
-      debt: { now: owed(L.accounts), ago: liabThen ? owed(liabThen.map(normAccount)) : null },
+      debt: { now: owed(L.accounts), ago: liabThen ? owed(liabThen.map(normAccount), true) : null },
     };
     return scorecard(inp);
   } catch (e) { return null; }
