@@ -108,9 +108,9 @@ function unstepLabel(v: HTMLElement) {
 // has the same one, the strip on screen stays (only its lit tab changes) instead of being replaced; the page put away
 // keeps a copy as it was
 function carryTabs(v: HTMLElement, next: ParentNode) {
-  const was = v.querySelector<HTMLElement>(':scope > .pg > .tabs'), now = next.querySelector<HTMLElement>('.pg > .tabs');
+  const was = v.querySelector<HTMLElement>(':scope > .pg > .tabs, :scope > .pg > .tabrow > .tabs'), now = next.querySelector<HTMLElement>('.pg > .tabs, .pg > .tabrow > .tabs');
   if (!was || !now || was.getAttribute('aria-label') !== now.getAttribute('aria-label')) return;
-  const links = [...was.children].filter(a => !a.matches('.opill')), fresh = [...now.children];
+  const links = [...was.children].filter(a => !a.matches('.opill')), fresh = [...now.children].filter(a => !a.matches('.opill'));
   if (links.length !== fresh.length || links.some((a, i) => a.getAttribute('href') !== fresh[i].getAttribute('href'))) return;
   const stub = was.cloneNode(true), had = was.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
   was.replaceWith(stub);
