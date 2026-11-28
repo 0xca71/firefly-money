@@ -75,7 +75,7 @@ describe('demo API', () => {
   it('has bills, marked paid by the charges linked to them', () => {
     const api = createMockApi(now);
     const bills = (api('/bills', { start: '2026-10-01', end: '2026-10-31' }) as any).data.map((b: any) => b.attributes);
-    expect(bills.map((b: any) => b.name)).toEqual(['StreamFlix', 'Tunes Plus', 'City Power & Light', 'Car insurance']);
+    expect(bills.map((b: any) => b.name)).toEqual(['StreamFlix', 'Tunes Plus', 'City Power & Light', 'Car insurance', 'India Qardan']);
     expect(bills[0].pay_dates).toEqual([]);      // its only due date this month is paid
     expect(bills[0].paid_dates).toHaveLength(1);
     expect(bills[3].pay_dates).toEqual([]);
