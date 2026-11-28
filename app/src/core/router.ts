@@ -2,7 +2,7 @@ import { type Html, html, htmlList } from './html';
 import { type ApiError, AuthError, CACHE, CAP, capNote, INFLIGHT, PAGES, dropSavedCopies, netBusy, sleep } from './api';
 import { showLogin } from './auth';
 import { App, S, type State, el, monthOf, nowMonth, setToday, today } from './base';
-import { VT_OK, drawNav, errText, monthNav, toast, vt, vtName } from './dom';
+import { NAV, VT_OK, drawNav, errText, hubTabs, monthNav, toast, vt, vtName } from './dom';
 import { lists } from './lists';
 import { loadBegin } from './progress';
 import { pagedHtml } from './pagescroll';
@@ -22,13 +22,14 @@ function skeleton() {
   const kpis = (n: number) => html`<div class="kpis sk-kpis">${htmlList(Array.from({ length: n }, () => html`<div class="kpi">${bar('48%', 10)}<div style="height:12px"></div>${bar('72%', 22)}</div>`))}</div>`;
   const card = (n: number) => html`<section class="panel">${bar('40%', 14)}<div style="height:18px"></div>${htmlList(Array.from({ length: n }, () => html`${bar('100%', 12)}<div style="height:16px"></div>`))}</section>`;
   const chart = html`<section class="panel">${bar('34%', 14)}<div style="height:16px"></div>${bar('100%', 180, ';border-radius:14px')}</section>`;
-  const kind = SKELETONS[parseHash().name] || 'cards';
-  const head = html`<div class="head"><div class="head-text">${bar('200px', 26)}<div class="sub-slot">${bar('280px', 12)}</div></div><div class="actions"></div></div>`;
-  if (kind === 'dash') return html`${head}${kpis(4)}<div class="cards">${chart}${card(4)}</div>`;
-  if (kind === 'feed') return html`${head}${kpis(3)}<section class="panel flush sk-list">${rows(7)}</section>`;
-  if (kind === 'table') return html`${head}${kpis(3)}<section class="panel flush sk-list">${rows(6)}</section>`;
-  if (kind === 'chart') return html`${head}${chart}`;
-  return html`${head}<div class="cards">${card(5)}${card(3)}${card(4)}</div>`;
+  const kind = SKELETONS[parseHash().name] || 'cards', tabs = hubTabs(parseHash().name);
+  const title = NAV.find(n => n[0] === parseHash().name)?.[1];
+  const head = html`<div class="head"><div class="head-text">${title ? html`<h1>${title}</h1>` : bar('200px', 26)}<div class="sub-slot">${bar('280px', 12)}</div></div><div class="actions"></div></div>`;
+  if (kind === 'dash') return html`${head}${tabs}${kpis(4)}<div class="cards">${chart}${card(4)}</div>`;
+  if (kind === 'feed') return html`${head}${tabs}${kpis(3)}<section class="panel flush sk-list">${rows(7)}</section>`;
+  if (kind === 'table') return html`${head}${tabs}${kpis(3)}<section class="panel flush sk-list">${rows(6)}</section>`;
+  if (kind === 'chart') return html`${head}${tabs}${chart}`;
+  return html`${head}${tabs}<div class="cards">${card(5)}${card(3)}${card(4)}</div>`;
 }
 function safeDecode(s: string) { try { return decodeURIComponent(s); } catch { return s; } }
 export function parseHash() {
@@ -207,19 +208,23 @@ export async function route(opts: { nav?: boolean, quiet?: boolean, instant?: bo
   const pushing = S.vtDir === 'push' && !instant;
   // Another month: keep this one up (dimmed) a little longer, so the page can redraw in place when the data comes
   const month = (S.vtDir === 'next' || S.vtDir === 'prev') && !instant && morphOk();
-  // Another query of the page on screen (an account's other tab, a filter): it stays up, dimmed, and changes in place
-  // when the data comes, like a month change; no placeholder in between
-  const hold = !month && !instant && !opts.quiet && !!opts.nav && samePath && key !== S.pageKey && S.pageLive && S.painted && !!v.firstElementChild && !S.vtDir && !v.querySelector(':scope > .pg > .error');
+  // The same page again (an account's other tab, a filter, a refresh after an edit): it stays up as it is, and changes
+  // in place when the data comes; no placeholder (and no dimming) in between
+  const hold = !month && !instant && !opts.quiet && samePath && S.pageLive && S.painted && !!v.firstElementChild && !S.vtDir && !v.querySelector(':scope > .pg > .error');
   let painted = false;
   // The month's name changes as soon as you press, so the picker answers at once even when the data takes a moment
   if (month && !opts.quiet) stepLabel(v, S.vtDir || '');
-  if ((month || hold) && !opts.quiet) S.dimT = setTimeout(() => { if (tok === S.tok && !painted) v.classList.add('stale'); }, 140);
+  if (month && !opts.quiet) S.dimT = setTimeout(() => { if (tok === S.tok && !painted) v.classList.add('stale'); }, 140);
   // (another month never swaps the page for a placeholder: it stays up, dimmed, and changes in place when the data comes)
   if (!opts.quiet && !month && !hold) S.skelT = setTimeout(() => {
     if (tok !== S.tok) return;
     v.classList.remove('stale');
     // a skipped slide still runs its update later, so the placeholder must not land on top of a page that already painted
-    const show = () => { if (painted || tok !== S.tok) return; stashPage(prevFeed); v.replaceChildren(pagedHtml(skeleton())); };
+    const show = () => {
+      if (painted || tok !== S.tok) return;
+      // the title row and the hub's tab strip stay where they are while the page's shape shows in its place
+      const sk = pagedHtml(skeleton()); carryTabs(v, sk); carryHead(v, sk); stashPage(prevFeed); v.replaceChildren(sk);
+    };
     if (!pushing || S.vtDir !== 'push') return show();
     S.vtDir = '';
     const t = vt('page', show, () => { document.documentElement.dataset.vtdir = 'push'; });
