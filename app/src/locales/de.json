@@ -3749,5 +3749,8 @@
   "Pages load only when you open them": "Seiten werden nur beim Öffnen geladen",
   "Most-used history cleared": "Verlauf der meistgenutzten Seiten gelöscht",
   "Couldn’t clear it. Try again.": "Löschen nicht möglich. Versuche es erneut.",
-  "Couldn’t reach the server": "Server nicht erreichbar"
+  "Couldn’t reach the server": "Server nicht erreichbar",
+  "Not due this month": "Diesen Monat nicht fällig",
+  "Show all bills": "Alle Rechnungen anzeigen",
+  "Nothing due in {month}.": "Nichts fällig im {month}."
 }
