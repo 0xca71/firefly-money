@@ -234,6 +234,10 @@
   .set-more > summary::-webkit-details-marker { display: none; }
   .set-more > summary::after { content: ''; flex: none; width: 7px; height: 7px; margin: 0 4px 0 -8px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform var(--t-hover); }
   .set-more[open] > summary::after { transform: rotate(45deg); }
+  .bills-more td { padding: 0 12px; }
+  .bills-more button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; font-size: var(--fs-sm); font-weight: 500; color: var(--muted); text-align: left; }
+  .bills-more button::before { content: ''; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform var(--t-hover, .15s); }
+  .bills-more button[aria-expanded="true"]::before { transform: rotate(45deg); }
   .tx-more { margin: 0 0 16px; }
   .tx-more > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; list-style: none; font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
   .tx-more > summary::-webkit-details-marker { display: none; }
