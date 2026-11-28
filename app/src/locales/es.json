@@ -3749,5 +3749,8 @@
   "Pages load only when you open them": "Las páginas se cargan solo al abrirlas",
   "Most-used history cleared": "Historial de páginas más usadas borrado",
   "Couldn’t clear it. Try again.": "No se pudo borrar. Inténtalo de nuevo.",
-  "Couldn’t reach the server": "No se pudo conectar con el servidor"
+  "Couldn’t reach the server": "No se pudo conectar con el servidor",
+  "Not due this month": "No vencen este mes",
+  "Show all bills": "Mostrar todas las facturas",
+  "Nothing due in {month}.": "Nada vence en {month}."
 }

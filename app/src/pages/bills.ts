@@ -77,6 +77,14 @@ export function nextBillDate(at: ApiData, from: string): string | null {
 // Bills are asked for from 45 days before the month starts: a payment made just before it then still comes back (as paid_dates) and
 // settles the due date it was for, and one due earlier and not paid yet is still listed as overdue
 export const billsFrom = (day: string) => addDays(day.slice(0, 8) + '01', -45);
+/* An unpaid due date from before the month that's already past: it is carried into the month's list as overdue */
+export const carriedDue = (at: ApiData, cur: { start: string }, t: string) => billDueDates(at).find(d => d < cur.start && d < t) || '';
+/* A bill belongs in a month's list when it has a due date or a payment in it, or an earlier date still unpaid. The rest is "not due this month" */
+export function billScope(bills: ApiData[], cur: { start: string, end: string }, t: string) {
+  const due: ApiData[] = [], rest: ApiData[] = [];
+  bills.forEach(b => { const at = b.attributes; (at.active !== false && (billDueDates(at, cur).length || billPaidIn(at, cur).length || carriedDue(at, cur, t)) ? due : rest).push(b); });
+  return { due, rest };
+}
 VIEWS.bills = async (r, paint) => {
   await lists();
   // Bills are a schedule, so All time shows this month's due and paid status
@@ -86,19 +94,25 @@ VIEWS.bills = async (r, paint) => {
   const active = bills.filter(b => b.attributes.active !== false && !(b.attributes.end_date && String(b.attributes.end_date).slice(0, 10) < todayIso()));
   const monthly = active.reduce((s, b) => s + billAmount(b.attributes) * (FREQ[b.attributes.repeat_freq] || ['', 1])[1] / ((b.attributes.skip || 0) + 1), 0);
   const grp = (b: ApiData) => b.attributes.object_group_title || '';
-  const rows = htmlList(bills.sort((a, b) => grp(a).localeCompare(grp(b)) || (billDueDates(a.attributes, cur)[0] || '9').localeCompare(billDueDates(b.attributes, cur)[0] || '9')).map((b, i, all) => {
+  const t = todayIso(), showAll = S.all || !!LS.get('billsAll', false), { due: dueNow, rest } = billScope(bills, cur, t);
+  const list = showAll ? bills : dueNow;
+  const rowsOf = (items: ApiData[]) => htmlList(items.sort((a, b) => grp(a).localeCompare(grp(b)) || (billDueDates(a.attributes, cur)[0] || carriedDue(a.attributes, cur, t) || '9').localeCompare(billDueDates(b.attributes, cur)[0] || carriedDue(b.attributes, cur, t) || '9')).map((b, i, all) => {
     const heading = grp(b) && (i === 0 || grp(all[i - 1]) !== grp(b)) ? html`<tr><td colspan="4" class="eyebrow" style="padding-top:20px">${grp(b)}</td></tr>` : '';
-    const at = b.attributes, dues = billDueDates(at, cur), due = dues[0], paidN = billPaidIn(at, cur).length, paid = paidN && !due ? paidN : 0;
+    const at = b.attributes, dues = billDueDates(at, cur), paidN = billPaidIn(at, cur).length, due = dues[0] || (paidN ? '' : carriedDue(at, cur, t)), paid = paidN && !due ? paidN : 0;
     const f = FREQ[at.repeat_freq] || [at.repeat_freq, 1], every = (at.skip ? 'Every ' + (at.skip + 1) + ' ' + f[0] + 's' : 'Every ' + f[0]);
     const status = at.active === false ? html`<span class="chip">Inactive</span>` : paid ? html`<span class="chip good">Paid this month</span>` :
-      due ? html`${due < todayIso() ? html`<span class="chip bad">Overdue since ${fmtDay(due)}</span>` : html`<span class="chip warn">Due ${fmtDay(due)}</span>`}${paidN ? html` <span class="sub-s">${paidN} of ${paidN + dues.length} paid</span>` : ''}` : (next => html`<span class="chip">${next ? 'Next ' + fmtDate(next) : at.end_date && String(at.end_date).slice(0, 10) < todayIso() ? 'Ended' : 'Next —'}</span>`)(nextBillDate(at, cur.start > todayIso() ? cur.start : todayIso()));
+      due ? html`${due < t ? html`<span class="chip bad">Overdue since ${fmtDay(due)}</span>` : html`<span class="chip warn">Due ${fmtDay(due)}</span>`}${paidN ? html` <span class="sub-s">${paidN} of ${paidN + dues.length} paid</span>` : ''}` : (next => html`<span class="chip">${next ? 'Next ' + fmtDate(next) : at.end_date && String(at.end_date).slice(0, 10) < t ? 'Ended' : 'Next —'}</span>`)(nextBillDate(at, cur.start > t ? cur.start : t));
     const fc = isForeign(at.currency_code) ? String(at.currency_code) : '', amt = fc ? moneyIn(num(at.amount_min), fc) + (num(at.amount_min) === num(at.amount_max) ? '' : '–' + moneyIn(num(at.amount_max), fc)) + ' · ' + approx(billAmount(at)) : num(at.amount_min) === num(at.amount_max) ? money(num(at.amount_min)) : money0(num(at.amount_min)) + '–' + money0(num(at.amount_max));
     return html`${heading}<tr${at.active === false ? html` style="opacity:.5"` : ''}><td><a class="desc" href="#/transactions?bill=${b.id}" style="text-decoration:none">${at.name}</a><div class="sub-s">${every}${billEnds(at)}</div><div class="show-s">${status}</div></td><td class="hide-s">${status}</td><td class="amt">${amt}</td><td class="act">${at.active !== false && !paid ? html`<button class="btn small primary" data-onclick="App.billPay('${b.id}')">Pay now</button> ` : ''}<button class="btn small" data-onclick="App.billForm('${b.id}')">Edit</button></td></tr>`;
   }));
+  const table = (items: ApiData[], headRow = true) => html`<table class="tbl bills-tbl">${headRow ? html`<thead><tr><th>Bill</th><th class="hide-s">${S.all ? 'This month’s status' : cur.label}</th><th class="r">Amount</th><th></th></tr></thead>` : ''}<tbody>${rowsOf(items)}</tbody></table>`;
+  const rows = list.length;
+  // What isn't due this month stays one tap away, with its count, so nothing is hidden silently
+  const more = !showAll && rest.length ? html`<details class="tx-more" style="margin:12px 16px 4px"><summary>Not due this month <span class="chip">${rest.length}</span></summary>${table(rest, false)}</details>` : '';
   S.billCache = Object.fromEntries(bills.map(b => [String(b.id), b.attributes]));
   const cal = (r.q.view || LS.get('billsView', 'list')) === 'calendar' && bills.length;
   const sw = bills.length ? viewSwitch('View', html`${viewBtn(!cal, 'viewlist', 'List', html`data-onclick="App.billsView('list')"`)}${viewBtn(!!cal, 'viewcal', 'Calendar', html`data-onclick="App.billsView('calendar')"`)}`) : '';
-  paint(html`${head('Bills', 'About ' + money0(monthly) + ' a month across ' + active.length + ' active bill' + (active.length === 1 ? '' : 's'), html`${monthNav()}<button class="btn primary" data-onclick="App.billForm()">+ New bill</button>`, sw)}${cal ? billCalendar(bills, cur) : html`<section class="panel flush">${rows ? html`<table class="tbl bills-tbl"><thead><tr><th>Bill</th><th class="hide-s">${S.all ? 'This month’s status' : cur.label}</th><th class="r">Amount</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
+  paint(html`${head('Bills', 'About ' + money0(monthly) + ' a month across ' + active.length + ' active bill' + (active.length === 1 ? '' : 's'), html`${monthNav()}<button class="btn primary" data-onclick="App.billForm()">+ New bill</button>`, sw)}${bills.length && !cal && !S.all ? html`<label class="check" style="margin:-8px 0 20px"><input type="checkbox" aria-label="Show all bills"${showAll ? ' checked' : ''} data-onchange="App.billsAll(this.checked)"> Show all bills</label>` : ''}${cal ? billCalendar(bills, cur) : html`<section class="panel flush">${bills.length ? html`${rows ? table(list) : html`${emptyNote(html`Nothing due in ${cur.label}.`)}`}${more}`
       : emptyState('bills', 'No bills yet', 'Add rent, subscriptions or insurance and Money shows what is due next and keeps your safe-to-spend honest.', html`<button class="btn primary" data-onclick="App.billForm()">+ New bill</button>`)}</section>`}<div id="subsBox"></div><p class="sub-s" style="margin-top:16px">Firefly marks a bill paid when a transaction is linked to it — pick the bill in the transaction form, or let your rules do it.</p>`);
   const tok = S.tok;
   // The page may still be animating in when the answer arrives, so wait a moment for the box to exist
@@ -152,6 +166,7 @@ function billCalendar(bills: ApiData[], cur: Period) {
   const kpi = (label: string, v: number, cls = '') => kpiCard(label, money0(v), null, cls);
   return html`<div class="kpis">${kpi('Paid', sum.paid, 'pos')}${kpi('Still due', sum.due)}${sum.late ? kpi('Overdue', sum.late, 'neg') : ''}</div><section class="panel bcal"><div class="bcal-dow">${htmlList(weekOrder(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']).map(d => html`<span>${d}</span>`))}</div><div class="bcal-grid">${htmlList(cells)}</div></section><section class="panel bcal-agenda">${agenda ? html`<div class="list">${agenda}</div>` : html`${emptyNote(html`Nothing due in ${cur.label}.`)}`}</section><p class="sub-s" style="margin-top:12px">Amounts are each bill’s expected amount. Tap a paid bill to open the charge that paid it.</p>`;
 }
+function billsAll(on: boolean) { LS.set('billsAll', !!on); route(); }
 function billsView(v: string) { LS.set('billsView', v); location.hash = hashWith({ view: v }); }
 
 /* ---------- Subscriptions that aren't bills yet, and bills whose price went up ---------- */
@@ -276,6 +291,7 @@ const methods = {
   subIgnore,
   billRaise,
   billsView,
+  billsAll,
 };
 Object.assign(App, methods);
 type Methods = typeof methods;
