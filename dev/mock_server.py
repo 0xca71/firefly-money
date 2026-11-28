@@ -253,10 +253,20 @@ def bill_json(b, q):
 PREFS = {}       # Firefly user preferences (Money keeps its synced settings in one), kept until the server stops
 class NotFound(Exception): pass
 class Invalid(Exception): pass           # a 422 with Firefly's own wording, to show what the app does with a refusal
-def bill_check(b):
+def bill_check(b, cleared=()):
     try:
         if float(b['amount_min']) > float(b['amount_max']): return {'amount_max': ['The maximum amount cannot be less than the minimum amount.']}
         if b.get('currency_code') not in (None, 'USD', 'INR', 'EUR'): return {'currency_code': ['The selected currency is invalid.']}
+        # like Firefly: end_date / extension_date, when sent, must be a real date after the first due date (null or '' is "not a valid date")
+        errs = {}
+        for k, label in (('end_date', 'end date'), ('extension_date', 'extension date')):
+            if k not in b: continue
+            if cleared and k in cleared and b[k] is None: continue
+            try: d = date.fromisoformat(str(b[k])[:10]) if b[k] else None
+            except ValueError: d = None
+            if d is None: errs[k] = ['The %s is not a valid date.' % label, 'The %s must be a date after date.' % label, 'The %s must be a date after 1970-01-02.' % label, 'The %s must be a date before 2038-01-17.' % label]
+            elif str(b.get('date', ''))[:10] and d <= date.fromisoformat(str(b['date'])[:10]): errs[k] = ['The %s must be a date after date.' % label]
+        if errs: return errs
     except (KeyError, ValueError): return {'amount_min': ['The amount min field is required.']}
 def bill_extra(b):
     out = {k: b[k] for k in ('skip', 'active', 'notes', 'end_date', 'extension_date', 'currency_code') if k in b}
@@ -311,7 +321,7 @@ def handle(path, q, method, body=None):
         if method == 'DELETE': BILLS.pop(i); return None
         if method == 'PUT':
             cur = BILLS[i]; merged = {'name': cur[1], 'amount_min': cur[2], 'amount_max': cur[3], 'repeat_freq': cur[4], 'date': cur[5].isoformat(), 'object_group_title': cur[6], **body}
-            bad = bill_check(merged)
+            bad = bill_check(merged, [k for k in ('end_date', 'extension_date') if BILL_X.get(cur[0], {}).get(k)])
             if bad: raise Invalid(bad)
             BILLS[i] = (cur[0], merged['name'], float(merged['amount_min']), float(merged['amount_max']), merged['repeat_freq'], date.fromisoformat(str(merged['date'])[:10]), merged.get('object_group_title') or None, cur[7])
             BILL_X[cur[0]] = {**BILL_X.get(cur[0], {}), **bill_extra(body)}
