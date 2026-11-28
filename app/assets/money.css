@@ -1572,7 +1572,7 @@
   .tbl.bills-tbl tr.bill-part[hidden] { display: none; }
   .tbl.bills-tbl tr.bill-part td:first-child { padding-left: 28px; }
   .bill-parts-toggle { font: inherit; font-weight: 600; color: var(--text); text-decoration: none; text-align: left; }
-  .bill-parts-toggle .chev { display: inline-block; color: var(--muted); transition: transform var(--t-hover); }
+  .bill-parts-toggle .chev { display: inline-block; font-size: 1.3em; line-height: 1; vertical-align: -1px; margin-left: 2px; color: var(--muted); transition: transform var(--t-hover); }
   .bill-parts-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
   .bpill { display: flex; justify-content: space-between; gap: 8px; border: 0; border-radius: var(--r-sm); padding: 4px 8px; font: inherit; font-size: var(--fs-2xs); cursor: pointer; text-align: left;
     color: var(--text); background: color-mix(in srgb, var(--tone, var(--muted)) 18%, var(--panel)); border-left: 3px solid var(--tone, var(--muted)); }

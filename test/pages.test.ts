@@ -20,7 +20,8 @@ const visit = (p: unknown) => { const r = req('POST', { p }); pages.endpoint(r);
 const top = () => { const r = req('GET'); pages.endpoint(r); return JSON.parse(r.text).top as { p: string, n: number }[]; };
 const onDisk = () => JSON.parse(readFileSync(dir + '/pages.json', 'utf8'));
 
-beforeEach(() => { dir = '/tmp/money-pages-test-' + Date.now() + '-' + (n++); g.ngx = { shared: { money_pages: dictionary() } }; g.process.env.MONEY_DATA = dir; vi.useRealTimers(); });
+// A folder no earlier run can have used: the clock may still be faked by the previous test, so the name can't rely on the time alone
+beforeEach(() => { vi.useRealTimers(); dir = '/tmp/money-pages-test-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '-' + (n++); g.ngx = { shared: { money_pages: dictionary() } }; g.process.env.MONEY_DATA = dir; });
 
 describe('pages.js', () => {
   it('counts visits and answers with the top three, most visited first', () => {
