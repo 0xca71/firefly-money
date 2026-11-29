@@ -401,7 +401,9 @@
   .pg-accts ~ .hint:empty { display: none; }
   .pg-accts ~ .hint.ok { color: var(--good); }
   .pg-one { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 0 16px; font-size: var(--fs-sm); }
-  dialog { border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; background: var(--panel); color: var(--text); max-width: 400px; box-shadow: var(--shadow); }
+  dialog { border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; background: var(--panel); color: var(--text); max-width: 400px; box-shadow: var(--shadow);
+    /* Never taller than the visible frame: status bar / home indicator insets and the phone's real viewport height come off the top */
+    max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; }
   dialog::backdrop { background: rgba(20, 20, 18, .3); }
   /* Every dialog (a Delete? confirm too) arrives like What's new: a soft rise with the dim fading in behind it */
   dialog:not(.whatsnew)[open] { animation: wn-in var(--dur-base) var(--ease-glide); }
@@ -410,7 +412,7 @@
   dialog p { margin: 0 0 20px; color: var(--muted); }
   dialog .btns { display: flex; justify-content: flex-end; gap: 12px; }
   /* What's new (features/whatsnew.ts): the release's highlights, once after an update */
-  dialog.whatsnew { width: min(440px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 48px); padding: 0; overflow: hidden; flex-direction: column; }
+  dialog.whatsnew { width: min(440px, calc(100vw - 32px)); max-width: none; padding: 0; overflow: hidden; flex-direction: column; }
   dialog.whatsnew[open] { display: flex; animation: wn-in var(--dur-base) var(--ease-glide); }
   dialog.whatsnew[open]::backdrop { animation: wn-fade .25s ease; }
   @supports (animation-timing-function: linear(0, 1)) { @media (prefers-reduced-motion: no-preference) { dialog:not(.whatsnew)[open] { animation: wn-in var(--dur-base) var(--ease-spring); } } }
