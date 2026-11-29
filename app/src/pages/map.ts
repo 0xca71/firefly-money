@@ -17,17 +17,32 @@ import { doneState } from '../core/ui';
    browser only talks to Money. */
 export type Spot = { key: string, name: string, lat: number, lng: number, total: number, groups: Group[] };
 
-// One pin per payee and place (about 100 m apart counts as a different place: two branches of a chain)
+// One pin per place: purchases within about 120 m of each other (whatever the payee, GPS drifts a few metres per visit)
+// share a pin, shown under its biggest payee. A pin's count is its purchases; counts add up to the purchases with a place.
+const NEAR = 120;
+const metres = (a: { lat: number, lng: number }, b: { lat: number, lng: number }) => Math.hypot((a.lat - b.lat) * 111320, (a.lng - b.lng) * 111320 * Math.cos(a.lat * Math.PI / 180));
 export function spotsOf(groups: Group[]): Spot[] {
-  const by = new Map<string, Spot>();
+  const by: (Spot & { n: number, by: Map<string, number> })[] = [];
   for (const g of groups) {
     const s = g.splits.find(x => x.lat != null && x.lng != null);
     if (!s || g.type !== 'withdrawal') continue;
-    const name = payeeOf(g).name, key = name + '@' + s.lat!.toFixed(3) + ',' + s.lng!.toFixed(3);
-    const p: Spot = by.get(key) || { key, name: name || '', lat: s.lat!, lng: s.lng!, total: 0, groups: [] };
-    p.total += g.total; p.groups.push(g); by.set(key, p);
+    const at = { lat: s.lat!, lng: s.lng! }, name = payeeOf(g).name || '';
+    const p = by.find(x => metres(x, at) <= NEAR) || (by[by.push({ key: '', name, lat: at.lat, lng: at.lng, total: 0, groups: [], n: 0, by: new Map() }) - 1]);
+    p.lat = (p.lat * p.n + at.lat) / (p.n + 1); p.lng = (p.lng * p.n + at.lng) / (p.n + 1); p.n++;
+    p.total += g.total; p.groups.push(g); p.by.set(name, (p.by.get(name) || 0) + g.total);
   }
-  return [...by.values()].sort((a, b) => b.total - a.total);
+  for (const p of by) { p.name = [...p.by].sort((a, b) => b[1] - a[1])[0][0]; p.key = p.name + '@' + p.lat.toFixed(4) + ',' + p.lng.toFixed(4); }
+  return by.sort((a, b) => b.total - a.total).map(({ n, by, ...s }) => s);
+}
+// Pins close together on screen merge into one count bubble that zooms in when tapped (redrawn on every zoom)
+export function clusterOf(pts: { x: number, y: number }[], px = 40): number[][] {
+  const out: { x: number, y: number, ids: number[] }[] = [];
+  pts.forEach((q, i) => {
+    const c = out.find(o => Math.hypot(o.x - q.x, o.y - q.y) < px);
+    if (c) { c.x = (c.x * c.ids.length + q.x) / (c.ids.length + 1); c.y = (c.y * c.ids.length + q.y) / (c.ids.length + 1); c.ids.push(i); }
+    else out.push({ ...q, ids: [i] });
+  });
+  return out.map(c => c.ids);
 }
 
 // Adds leaflet.js and leaflet.css (built next to app.js, with the same ?v= so a new version isn't cached) once
@@ -45,11 +60,11 @@ function loadLeaflet() {
   });
 }
 
-let map: Leaflet.Map | null = null, pins: Leaflet.Marker[] = [], spots: Spot[] = [];
+let map: Leaflet.Map | null = null, pins: Leaflet.Marker[] = [], spots: Spot[] = [], shown = -1, layer: Leaflet.LayerGroup | null = null;
 function showSpot(i: number) {
   const s = spots[i]; if (!s) return;
   fix = null;
-  pins.forEach((m, j) => { m.getElement()?.classList.toggle('on', i === j); m.setZIndexOffset(i === j ? 1000 : 0); });
+  shown = i; pins.forEach((m, j) => { m.getElement()?.classList.toggle('on', i === j); m.setZIndexOffset(i === j ? 1000 : 0); });
   el('mapList').innerHTML = String(spotList(s, i));
 }
 const spotList = (s: Spot, i: number) => html`<h2 style="margin:0 0 2px">${s.name}</h2><p class="sub-s" style="margin:0 0 12px">${money(s.total)} in ${s.groups.length} purchase${s.groups.length === 1 ? '' : 's'} · <a class="link" href="https://maps.apple.com/?ll=${s.lat},${s.lng}&amp;q=${encodeURIComponent(s.name)}" target="_blank" rel="noopener">Open in Maps ↗</a> · <button type="button" class="link" data-onclick="App.fixSpot(${i})">Correct location</button></p><div class="list">${htmlList(s.groups.map(g => html`<button type="button" class="row" style="width:100%;text-align:left" data-onclick="App.editTx('${g.id}')"><span class="name" style="display:flex;gap:12px;align-items:center">${avatarHtml(g)}<span>${g.splits[0].description}<br><span class="sub-s">${fmtDay(g.date)}</span></span></span><span class="num neg">${money(-g.total)}</span></button>`))}</div>`;
@@ -241,21 +256,34 @@ VIEWS.map = async (r, paint) => {
   const again = keepFull; keepFull = false;     // a pin just saved redraws the page: keep the all-purchases list
   const placed = spots.reduce((n, s) => n + s.groups.length, 0), spent = spots.reduce((n, s) => n + s.total, 0);
   const sub = placed ? placed + ' of ' + groups.length + ' purchases have a place · ' + money0(spent) : 'No purchases with a place in ' + p.label;
-  paint(html`${head('Spending map', sub, monthNav())}<section class="panel" style="padding:0;overflow:hidden"><div id="map" class="map"></div></section><section class="panel" id="mapList">${spots.length ? html`<p class="sub-s" style="margin:0">Tap a pin to see what you bought there. Bigger pins are where you spent more.</p>` : html`<div class="center-empty">Purchases get a place when the Apple Pay shortcut sends your location. See <a class="link" href="https://github.com/Muffy0906/firefly-money/blob/main/docs/apple-pay.md" target="_blank" rel="noopener">Optional extras</a>.</div>`}</section><section class="panel" id="storeList"></section>`);
+  paint(html`${head('Spending map', sub, monthNav())}<div class="map-stack"><section class="panel" style="padding:0;overflow:hidden"><div id="map" class="map"></div></section><section class="panel" id="mapList">${spots.length ? html`<p class="sub-s" style="margin:0">Tap a pin to see what you bought there. Bigger pins are where you spent more.</p>` : html`<div class="center-empty">Purchases get a place when the Apple Pay shortcut sends your location. See <a class="link" href="https://github.com/Muffy0906/firefly-money/blob/main/docs/apple-pay.md" target="_blank" rel="noopener">Optional extras</a>.</div>`}</section><section class="panel" id="storeList"></section></div>`);
   const L = await loadLeaflet().catch(() => null), box = document.getElementById('map');
-  if (map) { map.remove(); map = null; }
+  if (map) { map.remove(); map = null; } layer = null; pins = [];
   if (!box) return;
   if (!L) { box.innerHTML = String(html`<div class="center-empty">Couldn’t load the map. Check the connection and open the page again.</div>`); return; }
   map = L.map(box, { maxZoom: 19 });
   L.tileLayer('/tile/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' }).addTo(map);
-  const most = Math.max(1, ...spots.map(s => s.total));
-  pins = spots.map((s, i) => {
-    const size = Math.round(26 + 18 * Math.sqrt(s.total / most));
-    return L.marker([s.lat, s.lng], { title: s.name + ': ' + money(s.total), alt: s.name, icon: L.divIcon({ className: 'map-pin', html: String(s.groups.length), iconSize: [size, size] }) })
-      .on('click', () => showSpot(i)).addTo(map!);
-  });
+  const most = Math.max(1, ...spots.map(s => s.total)), M = map;
+  const draw = () => {
+    if (fix) return;                              // dragging a pin to correct it: leave the pins alone
+    layer?.remove(); layer = L.layerGroup().addTo(M); pins = [];
+    const clusters = clusterOf(spots.map(s => M.latLngToContainerPoint([s.lat, s.lng])));
+    for (const ids of clusters) {
+      if (ids.length > 1) {
+        const at = L.latLngBounds(ids.map(i => [spots[i].lat, spots[i].lng] as [number, number])), n = ids.reduce((a, i) => a + spots[i].groups.length, 0), size = 40;
+        L.marker(at.getCenter(), { title: n + ' purchases at ' + ids.length + ' places', alt: n + ' purchases', icon: L.divIcon({ className: 'map-pin map-cluster', html: String(n), iconSize: [size, size] }) })
+          .on('click', () => M.fitBounds(at, { padding: [60, 60], maxZoom: 19 })).addTo(layer);
+        continue;
+      }
+      const i = ids[0], s = spots[i], size = Math.round(24 + 28 * Math.sqrt(s.total / most));
+      pins[i] = L.marker([s.lat, s.lng], { title: s.name + ': ' + money(s.total), alt: s.name, icon: L.divIcon({ className: 'map-pin' + (i === shown ? ' on' : ''), html: String(s.groups.length), iconSize: [size, size] }) })
+        .on('click', () => showSpot(i)).addTo(layer);
+    }
+  };
+  shown = -1;
   if (spots.length) map.fitBounds(L.latLngBounds(spots.map(s => [s.lat, s.lng] as [number, number])), { padding: [40, 40], maxZoom: 16 });
   else map.setView([39.8, -98.6], 3);
+  draw(); map.on('zoomend', draw);
   if (again) { storeFull = false; reanalyzeAll(); return; }
   suggestStores(groups, false, false);
 };
