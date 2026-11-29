@@ -1930,8 +1930,7 @@
     html.side-mini .side-search { padding-left: 11px; padding-right: 0; }
     html.side-mini .side .nav { grid-template-columns: minmax(0, 1fr); gap: 0; }     /* a clipped label can't widen the links past the rail */
     html.side-mini .side .nav a { padding-left: 9.5px; padding-right: 0; width: 36px; min-height: 36px; margin-inline: auto; border-radius: 50%; }     /* a 36px circle centred in the 40px column, rows touching: a 36px pitch, the selected one a perfect circle round its icon */
-    html.side-mini .side .foot .toggles button { padding-left: 12.5px; padding-right: 0; }
-    html.side-mini .side .foot .toggles a { padding-left: 12.5px; padding-right: 0; }
+    html.side-mini .side .foot .toggles :is(button, a) { padding-left: 12.5px; padding-right: 0; }
     html.side-mini :is(.brand, .side .nav a, .side-search, .side .foot .toggles :is(button, a)) > span, html.side-mini .side-search kbd { opacity: 0; transition: opacity .1s ease; }
     html.side-mini .nav-h { height: 21px; padding-top: 0; padding-bottom: 0; color: transparent; transition: height var(--dur-slow) var(--ease-glide), padding var(--dur-slow) var(--ease-glide), color .1s ease; }
     html.side-mini .nav-h::after { opacity: 1; transition: opacity .2s ease var(--t-hover); }
@@ -2113,7 +2112,7 @@
      svg or its arrow only: no layout, no reflow, so the collapsed rail's centring and the charts are untouched. Each motion ends back on
      the resting pose (no snap). Mouse and trackpad only, never with Reduce motion, never on the current page's icon ---------- */
   @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-    .side { --spring: cubic-bezier(.34, 1.56, .64, 1); }
+    .side { --spring: cubic-bezier(.22, 1, .36, 1); }
     .side :is(.nav a, .side-search, .side-tg, .foot .toggles :is(button, a)) svg { transition: scale .3s var(--spring), translate .3s var(--spring), color var(--dur-fast) var(--ease-out); }
     .side :is(.nav a:not(.on), .side-search, .side-tg, .foot .toggles :is(button, a)):hover svg { scale: 1.12; translate: 0 -1px; color: var(--accent); animation: ic-wiggle .6s var(--spring); }
     .side .nav a:not(.on)[data-ic=settings]:hover svg { animation: ic-gear .8s var(--ease-glide); }

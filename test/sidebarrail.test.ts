@@ -31,7 +31,7 @@ describe('Collapsed sidebar rail', () => {
     expect(html).toMatch(/<a id="ffLink" data-ic="external"[^>]*><svg[^>]*aria-hidden="true">.*<g class="ic-a">.*<\/svg><span>Open Firefly III<\/span><\/a>/);
     expect(html).toMatch(/<button type="button" data-ic="signout"[^>]*><svg[^>]*aria-hidden="true">.*<g class="ic-a">.*<\/svg><span>Sign out<\/span><\/button>/);
     expect(html.indexOf('id="ffLink"')).toBeGreaterThan(html.indexOf('<div class="toggles">'));
-    expect(css).toContain('html.side-mini .side .foot .toggles a { padding-left: 12.5px; padding-right: 0; }');
+    expect(css).toContain('html.side-mini .side .foot .toggles :is(button, a) { padding-left: 12.5px; padding-right: 0; }');
     expect(css).not.toContain('.side .foot > :is(#ffLink, button)');
     expect(css).toContain('@keyframes ic-arrow-ne { 40% { translate: 2.5px -2.5px; } }');
     expect(css).toContain('@keyframes ic-arrow-out { 40% { translate: 4px 0; } }');
