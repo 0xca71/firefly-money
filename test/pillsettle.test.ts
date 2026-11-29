@@ -32,7 +32,7 @@ describe('pill settles on the active button', () => {
     // a late font makes the button wider, with nothing telling the pill
     boxes.set(a, { l: 20, t: 4, w: 123, h: 42 });
     await vi.advanceTimersByTimeAsync(400);
-    c.dispatchEvent(new Event('transitionend', { bubbles: true }));
+    c.dispatchEvent(new Event('animationend', { bubbles: true }));
     await vi.advanceTimersByTimeAsync(400);
     expect(parseFloat(p.style.left)).toBeCloseTo(4, 1);
     expect(parseFloat(p.style.width)).toBeCloseTo(123, 1);

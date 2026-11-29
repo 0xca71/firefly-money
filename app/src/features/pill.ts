@@ -87,7 +87,7 @@ if (view) {
   window.addEventListener('resize', later);
   window.addEventListener('pageshow', later); window.addEventListener('load', later); window.addEventListener('orientationchange', later);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) later(); });
-  view.addEventListener('animationend', settleSoon); view.addEventListener('transitionend', settleSoon);
+  view.addEventListener('animationend', settleSoon);
   new MutationObserver(later).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-scene', 'style', 'class'] });
   if (document.fonts) document.fonts.ready.then(later);
   if (typeof ResizeObserver === 'function') {
