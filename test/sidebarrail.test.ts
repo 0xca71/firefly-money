@@ -16,15 +16,27 @@ describe('Collapsed sidebar rail', () => {
     expect(css).toContain('html.side-mini .side-tg { --tg-w: min(30px, var(--row, 30px)); margin-right: calc(20px - var(--tg-w) / 2); }');
     expect(css).not.toMatch(/html\.side-mini \.side-tg \{ margin-right: 4px/);
   });
-  it('animates only the hovered, non-current icon: spring lift + scale, own motion per icon, pointer-only and never with Reduce motion', () => {
-    const blk = css.slice(css.indexOf('@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {\n    .side { --spring'));
-    expect(blk).toContain('{ scale: 1.12; translate: 0 -1px; color: var(--accent); animation: ic-wiggle .6s var(--spring); }');
-    expect(blk).toContain('.side .nav a:not(.on)[data-ic=settings]:hover svg { animation: ic-gear .8s var(--ease-glide); }');
-    expect(blk).toContain('@keyframes ic-gear { 55% { rotate: 80deg; } }');
-    for (const k of ['hop', 'swap', 'pop', 'spin', 'sway', 'rise', 'grow', 'tilt', 'quarter', 'bounce', 'twinkle', 'blink', 'search', 'side']) expect(blk).toContain('@keyframes ic-' + k + ' ');
+  it('animates only the hovered, non-current icon: accent plus a motion of its own parts, pointer-only and never with Reduce motion', () => {
+    const blk = css.slice(css.indexOf('@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {\n    .side :is(.nav a, .side-search'));
+    expect(blk).toContain('{ color: var(--accent); }');
+    expect(blk).not.toMatch(/scale: 1\.\d+; translate/);
+    expect(blk).toContain('.side .nav a:not(.on)[data-ic=overview]:hover .p1 { animation: ic-roof');
+    expect(blk).toContain('.side .nav a:not(.on)[data-ic=settings]:hover .p1 { animation: ic-spin');
+    expect(blk).toContain('[data-ic=eye]:hover .p1 { animation: ic-look');
+    for (const k of ['roof', 'pass', 'pass-r', 'draw', 'head', 'tick', 'bar', 'glow', 'swipe', 'tile', 'spin', 'pulse', 'look', 'lens', 'handle', 'div', 'launch', 'exit']) expect(blk).toContain('@keyframes ic-' + k + ' ');
     expect(css).not.toContain('--dock');
     expect(dock).not.toContain('--dock');
     expect(readFileSync('app/src/core/dom.ts', 'utf8')).toContain('data-ic="${ic}"');
+  });
+  it('gives Insights its own bulb icon instead of the eye of Hide amounts, and each animated icon has its parts', () => {
+    const dom = readFileSync('app/src/core/dom.ts', 'utf8');
+    expect(dom).toContain("['unusual', 'Unusual charges', 'bulb']");
+    expect(dom).toMatch(/\n  bulb: html`/);
+    for (const k of ['overview', 'transactions', 'review', 'budgets', 'bills', 'forecast', 'reports', 'accounts', 'categories', 'settings', 'eye', 'eyeoff', 'bulb'])
+      expect(dom, k).toMatch(new RegExp('\\n  ' + k + ': html`[^\\n]*class="p1"'));
+    const index = readFileSync('app/index.html', 'utf8');
+    expect(index).toContain('<circle class="p1" cx="11" cy="11" r="7"/><path class="p2"');
+    expect(index).toContain('<path class="p1" d="M9.5 4.5v15"/><path class="p2"');
   });
   it('collapsed rail keeps Open Firefly III and Sign out as icons, centred like Hide amounts, with the arrow animating on its own', () => {
     const html = readFileSync('app/index.html', 'utf8');
@@ -33,9 +45,12 @@ describe('Collapsed sidebar rail', () => {
     expect(html.indexOf('id="ffLink"')).toBeGreaterThan(html.indexOf('<div class="toggles">'));
     expect(css).toContain('html.side-mini .side .foot .toggles :is(button, a) { padding-left: 12.5px; padding-right: 0; }');
     expect(css).not.toContain('.side .foot > :is(#ffLink, button)');
-    expect(css).toContain('@keyframes ic-arrow-ne { 40% { translate: 2.5px -2.5px; } }');
-    expect(css).toContain('@keyframes ic-arrow-out { 40% { translate: 4px 0; } }');
     expect(dock).toContain(".foot .toggles :is(button, a)'");
   });
 
+  it('page push/pop never shows two pages through each other: the old one is gone before the new one comes in', () => {
+    expect(css).toContain('@keyframes vtPushOut { to { transform: translateX(-20px); opacity: 0; } }');
+    expect(css).toContain('@keyframes vtPushIn { from { transform: translateX(32px); opacity: 0; } }');
+    expect(css).not.toContain('translateX(-28%)');
+  });
 });
