@@ -39,7 +39,7 @@ describe('sidebar and scorecard regressions', () => {
   it('keeps the half-pixel centring of the collapsed rail icons', () => {
     expect(css).toContain('html.side-mini .side .nav a { padding-left: 9.5px; padding-right: 0; width: 36px; min-height: 36px; margin-inline: auto; border-radius: 50%; }');
     expect(css).toContain('html.side-mini .side-search { padding-left: 11px; padding-right: 0; }');
-    expect(css).toContain('html.side-mini .side .foot .toggles button { padding-left: 12.5px; padding-right: 0; }');
+    expect(css).toContain('html.side-mini .side .foot .toggles :is(button, a) { padding-left: 12.5px; padding-right: 0; }');
     expect(css).toContain('html.side-mini .side > .ff-pill { gap: 0; padding: 0 7.5px; margin-left: 8px; }');
   });
   it('leaves a gap between sidebar rows so hover and selected pills never touch', () => {
