@@ -2144,25 +2144,25 @@
     .side-tg:hover .p2 { animation: ic-div-a .5s ease-in-out; }
     .side .foot .toggles [data-ic=external]:hover .ic-a { animation: ic-launch .7s var(--ease-out); }
     .side .foot .toggles [data-ic=signout]:hover .ic-a { animation: ic-exit .7s var(--ease-out); }
-    @keyframes ic-roof { 35% { translate: 0 -3px; } 65% { translate: 0 .5px; } }
-    @keyframes ic-pass { 50% { translate: 4px 0; } }
-    @keyframes ic-pass-r { 50% { translate: -4px 0; } }
+    @keyframes ic-roof { 35% { transform: translate(0, -3px); } 65% { transform: translate(0, .5px); } }
+    @keyframes ic-pass { 50% { transform: translate(4px, 0); } }
+    @keyframes ic-pass-r { 50% { transform: translate(-4px, 0); } }
     @keyframes ic-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-    @keyframes ic-head { from { opacity: 0; translate: -3px 3px; } }
-    @keyframes ic-tick { to { rotate: 360deg; } }
-    @keyframes ic-bar { from { scale: 1 .2; } }
+    @keyframes ic-head { from { opacity: 0; transform: translate(-3px, 3px); } }
+    @keyframes ic-tick { to { transform: rotate(360deg); } }
+    @keyframes ic-bar { from { transform: scale(1, .2); } }
     @keyframes ic-glow { 0% { fill-opacity: 0; } 20% { fill-opacity: .45; } 35% { fill-opacity: .1; } 55% { fill-opacity: .4; } 100% { fill-opacity: .2; } }
-    @keyframes ic-swipe { 50% { translate: 8px 0; } }
-    @keyframes ic-tile { 50% { scale: .6; } }
-    @keyframes ic-spin { to { rotate: 360deg; } }
-    @keyframes ic-pulse { 50% { scale: 1.6; } }
-    @keyframes ic-look { 25% { translate: -3px 0; } 65% { translate: 3px 0; } }
-    @keyframes ic-lens { 50% { scale: 1.18; } }
-    @keyframes ic-handle { 50% { translate: 1.5px 1.5px; } }
-    @keyframes ic-div { 50% { translate: -3px 0; } }
-    @keyframes ic-div-a { 50% { translate: -2px 0; } }
-    @keyframes ic-launch { 45% { translate: 8px -8px; opacity: 0; } 46% { translate: -8px 8px; opacity: 0; } 100% { translate: 0 0; opacity: 1; } }
-    @keyframes ic-exit { 45% { translate: 10px 0; opacity: 0; } 46% { translate: -6px 0; opacity: 0; } 100% { translate: 0 0; opacity: 1; } }
+    @keyframes ic-swipe { 50% { transform: translate(8px, 0); } }
+    @keyframes ic-tile { 50% { transform: scale(.6); } }
+    @keyframes ic-spin { to { transform: rotate(360deg); } }
+    @keyframes ic-pulse { 50% { transform: scale(1.6); } }
+    @keyframes ic-look { 25% { transform: translate(-3px, 0); } 65% { transform: translate(3px, 0); } }
+    @keyframes ic-lens { 50% { transform: scale(1.18); } }
+    @keyframes ic-handle { 50% { transform: translate(1.5px, 1.5px); } }
+    @keyframes ic-div { 50% { transform: translate(-3px, 0); } }
+    @keyframes ic-div-a { 50% { transform: translate(-2px, 0); } }
+    @keyframes ic-launch { 45% { transform: translate(8px, -8px); opacity: 0; } 46% { transform: translate(-8px, 8px); opacity: 0; } 100% { transform: translate(0, 0); opacity: 1; } }
+    @keyframes ic-exit { 45% { transform: translate(10px, 0); opacity: 0; } 46% { transform: translate(-6px, 0); opacity: 0; } 100% { transform: translate(0, 0); opacity: 1; } }
   }
   /* Collapsed sidebar: the name of the icon under the mouse (dock.ts), in the chart tooltip's style, pointing at it */
   .side-tip { z-index: 60; padding: 6px 11px; font-size: var(--fs-sm); font-weight: 500; line-height: 1.35; white-space: nowrap; opacity: 0; visibility: hidden; }
@@ -2982,7 +2982,7 @@ html[data-theme="dark"] { --e1: var(--rim), var(--lift); --e2: 0 1px 0 rgba(0,0,
 
 /* More sheet: one rhythm. 16px under the search box, 24px above each group heading, and every button in one wrapping row at 12px */
 .sheet-search { margin-bottom: 16px; }
-.drawer .menu-h { margin: 16px 0 0; }
+.drawer .menu-h { margin: 16px 0 8px; }
 .drawer .toggles.sheet { margin: 24px 0 0; }
 .drawer header :is(h2, .dname, [tabindex="-1"]):focus, .drawer header:focus { outline: none; }     /* the title takes focus so a screen reader lands in the sheet; it is not a control */
 
