@@ -16,9 +16,13 @@ describe('Collapsed sidebar rail', () => {
     expect(css).toContain('html.side-mini .side-tg { --tg-w: min(30px, var(--row, 30px)); margin-right: calc(20px - var(--tg-w) / 2); }');
     expect(css).not.toMatch(/html\.side-mini \.side-tg \{ margin-right: 4px/);
   });
-  it('zooms only the hovered icon: no proximity dock', () => {
-    expect(css).toContain('.side .nav a:hover svg, .side-search:hover svg, .side-tg:hover svg { scale: 1.2; }');
+  it('animates only the hovered, non-current icon: 1px lift + 1.08 scale, own motion per icon, pointer-only and never with Reduce motion', () => {
+    const blk = css.slice(css.indexOf('@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {\n    .side .nav a svg'));
+    expect(blk).toContain('.side .nav a:not(.on):hover svg, .side-search:hover svg, .side-tg:hover svg { scale: 1.08; translate: 0 -1px; color: var(--accent); }');
+    expect(blk).toContain('.side .nav a[data-ic=settings]:not(.on):hover svg { animation-name: ic-turn; }');
+    expect(blk).toContain('@keyframes ic-turn { to { rotate: 30deg; } }');
     expect(css).not.toContain('--dock');
     expect(dock).not.toContain('--dock');
+    expect(readFileSync('app/src/core/dom.ts', 'utf8')).toContain('data-ic="${ic}"');
   });
 });
