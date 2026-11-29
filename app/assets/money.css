@@ -3,7 +3,7 @@
   --fs-2xs: 11px; --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; --fs-base: 15px; --fs-lg: 17px;
     --bg: #f6f5f1; --panel: #ffffff; --line: #e9e7e0; --text: #22221f; --muted: #6a665c;
     --faint: #efede7; --good: #4f7260; --spend: #a85a38; --income: #9fb8a8; --warn: #b8893a;
-    --radius: 20px; --r-xs: 6px; --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 24px; --r-pill: 999px; --shadow: 0 18px 50px rgba(34, 34, 31, .12);
+    --field-edge: color-mix(in srgb, var(--muted) 80%, var(--panel)); --radius: 20px; --r-xs: 6px; --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 24px; --r-pill: 999px; --shadow: 0 18px 50px rgba(34, 34, 31, .12);
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -383,7 +383,7 @@
   .drawer header { display: flex; justify-content: space-between; align-items: center; padding: 24px 28px 8px; }
   .drawer header h2 { margin: 0; font-size: 18px; font-weight: 600; }
   .drawer .body { padding: 16px 28px 28px; overflow-y: auto; flex: 1; }
-  .drawer footer { display: flex; gap: 12px; justify-content: flex-end; padding: 16px 28px; border-top: 1px solid var(--line); background: var(--bg); }
+  .drawer footer { display: flex; gap: 12px; justify-content: flex-end; padding: 16px 28px; border-top: 1px solid var(--line); background: transparent; }
   .drawer footer .grow { flex: 1; }
   .split { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--card-pad) var(--card-pad) 4px; margin-bottom: var(--card-gap); }
   .split .split-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-weight: 600; font-size: var(--fs-sm); }
@@ -401,7 +401,9 @@
   .pg-accts ~ .hint:empty { display: none; }
   .pg-accts ~ .hint.ok { color: var(--good); }
   .pg-one { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 0 16px; font-size: var(--fs-sm); }
-  dialog { border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; background: var(--panel); color: var(--text); max-width: 400px; box-shadow: var(--shadow); }
+  dialog { border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; background: var(--panel); color: var(--text); max-width: 400px; box-shadow: var(--shadow);
+    /* Never taller than the visible frame: status bar / home indicator insets and the phone's real viewport height come off the top */
+    max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; }
   dialog::backdrop { background: rgba(20, 20, 18, .3); }
   /* Every dialog (a Delete? confirm too) arrives like What's new: a soft rise with the dim fading in behind it */
   dialog:not(.whatsnew)[open] { animation: wn-in var(--dur-base) var(--ease-glide); }
@@ -410,7 +412,7 @@
   dialog p { margin: 0 0 20px; color: var(--muted); }
   dialog .btns { display: flex; justify-content: flex-end; gap: 12px; }
   /* What's new (features/whatsnew.ts): the release's highlights, once after an update */
-  dialog.whatsnew { width: min(440px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 48px); padding: 0; overflow: hidden; flex-direction: column; }
+  dialog.whatsnew { width: min(440px, calc(100vw - 32px)); max-width: none; padding: 0; overflow: hidden; flex-direction: column; }
   dialog.whatsnew[open] { display: flex; animation: wn-in var(--dur-base) var(--ease-glide); }
   dialog.whatsnew[open]::backdrop { animation: wn-fade .25s ease; }
   @supports (animation-timing-function: linear(0, 1)) { @media (prefers-reduced-motion: no-preference) { dialog:not(.whatsnew)[open] { animation: wn-in var(--dur-base) var(--ease-spring); } } }
@@ -678,11 +680,11 @@
   details.pal-flash { border-radius: var(--r-sm); }
   .pal-flash { animation: palFlash 1.6s ease-out; scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 64px); }
   @keyframes palFlash { 0%, 30% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 3px transparent; } }
-  .side-search { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; padding: 8px 12px 8px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); color: var(--muted); font: inherit; font-size: var(--fs-md); cursor: pointer; text-align: left; }
+  .side-search { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; padding: 8px 12px 8px 12px; border: 1px solid var(--field-edge); border-radius: var(--r-md); background: var(--panel); color: var(--muted); font: inherit; font-size: var(--fs-md); cursor: pointer; text-align: left; }
   .side-search svg { width: 16px; height: 16px; flex: none; } .side-search span { flex: 1; } .side-search kbd { font-size: var(--fs-2xs); padding: 2px 8px; }
-  .side-search:hover { color: var(--text); border-color: color-mix(in srgb, var(--text) 25%, var(--line)); }
+  .side-search:hover { color: var(--text); border-color: color-mix(in srgb, var(--text) 40%, var(--field-edge)); }
   .search-btn { display: none; }
-  .sheet-search { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 8px; padding: 12px 12px; border: 0; border-radius: var(--r-md); background: var(--faint); color: var(--muted); font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
+  .sheet-search { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 8px; padding: 12px 12px; border: 1px solid var(--field-edge); border-radius: var(--r-md); background: color-mix(in srgb, var(--faint) 85%, var(--muted)); color: color-mix(in srgb, var(--muted) 60%, var(--text)); font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
   .sheet-search svg { width: 18px; height: 18px; flex: none; }
   .pal-item.on { background: var(--faint); box-shadow: inset 3px 0 0 var(--accent); }
   .pal-foot { display: flex; gap: 16px; padding: 12px 16px; border-top: 1px solid var(--line); font-size: var(--fs-xs); color: var(--muted); }
@@ -1537,7 +1539,8 @@
     .drawer .body { overscroll-behavior-y: contain; }
     .grab { display: block; width: 40px; height: 5px; border-radius: var(--r-pill); background: var(--line); margin: 8px auto -4px; flex: none; }
     .drawer header { padding-top: 16px; touch-action: none; }
-    .drawer footer { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+    .drawer footer { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+    .drawer .body { padding-top: 8px; }
     /* More buttons than fit (Delete, Duplicate, Refund…): the ones before the gap go on a row of their own */
     .drawer footer:is(:has(> .btn + .btn + .grow), :has(> .btn + .grow + .btn + .btn)) { flex-wrap: wrap; }
     .drawer footer:is(:has(> .btn + .btn + .grow), :has(> .btn + .grow + .btn + .btn)) > .grow { flex: 0 0 100%; margin: -4px 0; }
@@ -3008,7 +3011,7 @@ html[data-theme="dark"] { --e1: var(--rim), var(--lift); --e2: 0 1px 0 rgba(0,0,
 .back:hover { text-decoration: underline; }
 @media (max-width: 600px) {
   .drawer header .round { width: 44px; height: 44px; }
-  .tabs a { min-height: 44px; display: inline-flex; align-items: center; }
+  .tabs a { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 }
 
 /* ---------- Uniformity pass: one inset per container type ----------
@@ -3077,3 +3080,7 @@ html[data-theme="interstellar"] .tip { background: var(--text); color: #05070b; 
 @media (max-width: 600px) { .seg.even button { padding-left: 8px; padding-right: 8px; } }
 .grid2.even-f { row-gap: 12px; }
 .grid2.even-f :is(select, input) { box-sizing: border-box; height: 42px; }
+
+/* Sheet footers share the sheet's own surface (themes that tint .drawer used to leave a mismatched --bg band), and the rate source wraps */
+.drawer footer { background: transparent; }
+.drawer .row .name:has(> .sub-s) { white-space: normal; overflow-wrap: anywhere; }

@@ -13,3 +13,18 @@ describe('appVersion', () => {
     expect(appVersion('')).toBe('2.8.0');
   });
 });
+
+import { readFileSync } from 'node:fs';
+describe('What\'s new sheet fits the phone frame', () => {
+  const css = readFileSync('app/assets/money.css', 'utf8');
+  it('caps every dialog to the dynamic viewport minus the safe-area insets', () => {
+    const rule = css.match(/\n {2}dialog \{[^}]*\}/)![0];
+    expect(rule).toContain('max-height: calc(100dvh - 48px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))');
+    expect(rule).toContain('overflow-y: auto');
+  });
+  it('lets the What\'s new sheet inherit that cap and scroll its list, keeping the buttons in view', () => {
+    const rule = css.match(/dialog\.whatsnew \{[^}]*\}/)![0];
+    expect(rule).not.toContain('max-height');
+    expect(css).toMatch(/\.whatsnew \.wn-list \{[^}]*overflow-y: auto/);
+  });
+});
