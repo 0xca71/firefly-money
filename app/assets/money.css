@@ -1636,6 +1636,7 @@
   .map.leaflet-container { background: var(--faint, #eee); font: inherit; font-size: var(--fs-xs); }
   .leaflet-marker-icon.map-pin { border-radius: 50%; border: 2px solid #fff; background: var(--spend, #e5484d); color: #fff; font-size: var(--fs-xs); font-weight: 600; line-height: 1;
     display: grid; place-items: center; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.3); box-sizing: border-box; }
+  .leaflet-marker-icon.map-pin.map-cluster { background: var(--accent); color: var(--on-accent); font-size: var(--fs-sm); }
   .leaflet-marker-icon.map-pin.on { background: var(--accent); color: var(--on-accent); }
   form.ask { display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 8px 16px; margin-bottom: 16px; }
   form.ask:focus-within { border-color: var(--muted); }

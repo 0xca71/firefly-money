@@ -4,7 +4,7 @@ import { todoTabs } from '../app/src/core/dom';
 import { learn } from '../app/src/features/stores';
 import { readFileSync } from 'node:fs';
 import { App } from '../app/src/core/base';
-import { spotsOf, suggestStores } from '../app/src/pages/map';
+import { clusterOf, spotsOf, suggestStores } from '../app/src/pages/map';
 
 vi.mock('../app/src/core/router', async orig => ({ ...(await orig<typeof import('../app/src/core/router')>()), route: vi.fn(async () => {}) }));
 
@@ -20,6 +20,22 @@ describe('map', () => {
       tx('5', 'Online', 20), tx('6', 'Refund', 9, 40.7, -73.9, 'deposit'),
     ]);
     expect(spots.map(s => [s.name, s.groups.length, s.total])).toEqual([['Grocer', 1, 80], ['Blue Bottle', 2, 11], ['Blue Bottle', 1, 4]]);
+  });
+});
+
+describe('map pins group by place', () => {
+  it('merges GPS drift and other payees at one place into one counted pin; counts add up', () => {
+    const gs = [tx('1', 'Target', 50, 40.00000, -75.00000), tx('2', 'Target', 20, 40.00040, -75.00030), tx('3', 'Starbucks', 6, 40.00010, -75.00060), tx('4', 'Target', 9, 40.2, -75.2)];
+    const spots = spotsOf(gs);
+    expect(spots.map(s => [s.name, s.groups.length, s.total])).toEqual([['Target', 3, 76], ['Target', 1, 9]]);
+    expect(spots.reduce((n, s) => n + s.groups.length, 0)).toBe(4);
+  });
+  it('clusters pins closer than 40px, keeps far ones apart', () => {
+    expect(clusterOf([{ x: 0, y: 0 }, { x: 10, y: 5 }, { x: 300, y: 300 }])).toEqual([[0, 1], [2]]);
+  });
+  it('stacks the map, hint and re-analyze cards with the standard gap', () => {
+    const src = readFileSync('app/src/pages/map.ts', 'utf8');
+    expect(src).toMatch(/<div class="flow"><section class="panel"[^]*id="storeList"><\/section><\/div>/);
   });
 });
 
