@@ -256,7 +256,7 @@ VIEWS.map = async (r, paint) => {
   const again = keepFull; keepFull = false;     // a pin just saved redraws the page: keep the all-purchases list
   const placed = spots.reduce((n, s) => n + s.groups.length, 0), spent = spots.reduce((n, s) => n + s.total, 0);
   const sub = placed ? placed + ' of ' + groups.length + ' purchases have a place · ' + money0(spent) : 'No purchases with a place in ' + p.label;
-  paint(html`${head('Spending map', sub, monthNav())}<div class="flow"><section class="panel" style="padding:0;overflow:hidden"><div id="map" class="map"></div></section><section class="panel" id="mapList">${spots.length ? html`<p class="sub-s" style="margin:0">Tap a pin to see what you bought there. Bigger pins are where you spent more.</p>` : html`<div class="center-empty">Purchases get a place when the Apple Pay shortcut sends your location. See <a class="link" href="https://github.com/Muffy0906/firefly-money/blob/main/docs/apple-pay.md" target="_blank" rel="noopener">Optional extras</a>.</div>`}</section><section class="panel" id="storeList"></section></div>`);
+  paint(html`${head('Spending map', sub, monthNav())}<div class="map-stack"><section class="panel" style="padding:0;overflow:hidden"><div id="map" class="map"></div></section><section class="panel" id="mapList">${spots.length ? html`<p class="sub-s" style="margin:0">Tap a pin to see what you bought there. Bigger pins are where you spent more.</p>` : html`<div class="center-empty">Purchases get a place when the Apple Pay shortcut sends your location. See <a class="link" href="https://github.com/Muffy0906/firefly-money/blob/main/docs/apple-pay.md" target="_blank" rel="noopener">Optional extras</a>.</div>`}</section><section class="panel" id="storeList"></section></div>`);
   const L = await loadLeaflet().catch(() => null), box = document.getElementById('map');
   if (map) { map.remove(); map = null; } layer = null; pins = [];
   if (!box) return;
@@ -280,9 +280,10 @@ VIEWS.map = async (r, paint) => {
         .on('click', () => showSpot(i)).addTo(layer);
     }
   };
-  shown = -1; draw(); M.on('zoomend', draw);
+  shown = -1;
   if (spots.length) map.fitBounds(L.latLngBounds(spots.map(s => [s.lat, s.lng] as [number, number])), { padding: [40, 40], maxZoom: 16 });
   else map.setView([39.8, -98.6], 3);
+  draw(); map.on('zoomend', draw);
   if (again) { storeFull = false; reanalyzeAll(); return; }
   suggestStores(groups, false, false);
 };

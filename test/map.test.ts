@@ -35,7 +35,7 @@ describe('map pins group by place', () => {
   });
   it('stacks the map, hint and re-analyze cards with the standard gap', () => {
     const src = readFileSync('app/src/pages/map.ts', 'utf8');
-    expect(src).toMatch(/<div class="flow"><section class="panel"[^]*id="storeList"><\/section><\/div>/);
+    expect(src).toMatch(/<div class="map-stack"><section class="panel"[^]*id="storeList"><\/section><\/div>/);
   });
 });
 

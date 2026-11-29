@@ -1632,6 +1632,8 @@
 
   /* Map page (pages/map.ts): a Leaflet map of OpenStreetMap pictures with pins on top */
   /* isolate keeps Leaflet's z-index 400–1000 panes and controls under the tab bar and other fixed chrome */
+  .map-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--card-gap); margin-bottom: var(--card-gap); }
+  .map-stack > * { min-width: 0; margin: 0; }
   .map { height: min(62vh, 560px); min-height: 320px; background: var(--faint, #eee); touch-action: none; overscroll-behavior: contain; isolation: isolate; }
   .map.leaflet-container { background: var(--faint, #eee); font: inherit; font-size: var(--fs-xs); }
   .leaflet-marker-icon.map-pin { border-radius: 50%; border: 2px solid #fff; background: var(--spend, #e5484d); color: #fff; font-size: var(--fs-xs); font-weight: 600; line-height: 1;
