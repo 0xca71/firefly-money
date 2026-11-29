@@ -20,6 +20,8 @@ describe('Collapsed sidebar rail', () => {
     const blk = css.slice(css.indexOf('@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {\n    .side :is(.nav a, .side-search'));
     expect(blk).toContain('{ color: var(--accent); }');
     expect(blk).not.toMatch(/scale: 1\.\d+; translate/);
+    expect(blk).not.toMatch(/animation:[^;]*steps\(/);
+    expect(blk).toContain('[data-ic=budgets]:hover .p1 { animation: ic-tick .9s cubic-bezier');
     expect(blk).toContain('.side .nav a:not(.on)[data-ic=overview]:hover .p1 { animation: ic-roof');
     expect(blk).toContain('.side .nav a:not(.on)[data-ic=settings]:hover .p1 { animation: ic-spin');
     expect(blk).toContain('[data-ic=eye]:hover .p1 { animation: ic-look');

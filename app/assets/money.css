@@ -2125,7 +2125,7 @@
     .side .foot .toggles [data-ic=eyeoff]:hover .p1 { stroke-dasharray: 1 2; animation: ic-draw .55s var(--ease-out) backwards; }
     .side .nav a:not(.on)[data-ic=bills]:hover .p2 { animation-delay: .15s; }
     .side .nav a:not(.on)[data-ic=forecast]:hover .p2 { animation: ic-head .3s ease-out .35s backwards; }
-    .side .nav a:not(.on)[data-ic=budgets]:hover .p1 { animation: ic-tick .8s steps(6); }
+    .side .nav a:not(.on)[data-ic=budgets]:hover .p1 { animation: ic-tick .9s cubic-bezier(.65, 0, .35, 1); }
     .side .nav a:not(.on)[data-ic=reports]:hover :is(.p1, .p2, .p3) { transform-origin: 4px 20px; animation: ic-bar .5s var(--ease-out) backwards; }
     .side .nav a:not(.on)[data-ic=reports]:hover .p2 { transform-origin: 10px 20px; animation-delay: .08s; }
     .side .nav a:not(.on)[data-ic=reports]:hover .p3 { transform-origin: 16px 20px; animation-delay: .16s; }
