@@ -383,7 +383,7 @@
   .drawer header { display: flex; justify-content: space-between; align-items: center; padding: 24px 28px 8px; }
   .drawer header h2 { margin: 0; font-size: 18px; font-weight: 600; }
   .drawer .body { padding: 16px 28px 28px; overflow-y: auto; flex: 1; }
-  .drawer footer { display: flex; gap: 12px; justify-content: flex-end; padding: 16px 28px; border-top: 1px solid var(--line); background: var(--bg); }
+  .drawer footer { display: flex; gap: 12px; justify-content: flex-end; padding: 16px 28px; border-top: 1px solid var(--line); background: transparent; }
   .drawer footer .grow { flex: 1; }
   .split { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--card-pad) var(--card-pad) 4px; margin-bottom: var(--card-gap); }
   .split .split-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-weight: 600; font-size: var(--fs-sm); }
@@ -1539,7 +1539,8 @@
     .drawer .body { overscroll-behavior-y: contain; }
     .grab { display: block; width: 40px; height: 5px; border-radius: var(--r-pill); background: var(--line); margin: 8px auto -4px; flex: none; }
     .drawer header { padding-top: 16px; touch-action: none; }
-    .drawer footer { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+    .drawer footer { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+    .drawer .body { padding-top: 8px; }
     /* More buttons than fit (Delete, Duplicate, Refund…): the ones before the gap go on a row of their own */
     .drawer footer:is(:has(> .btn + .btn + .grow), :has(> .btn + .grow + .btn + .btn)) { flex-wrap: wrap; }
     .drawer footer:is(:has(> .btn + .btn + .grow), :has(> .btn + .grow + .btn + .btn)) > .grow { flex: 0 0 100%; margin: -4px 0; }
@@ -3079,3 +3080,7 @@ html[data-theme="interstellar"] .tip { background: var(--text); color: #05070b; 
 @media (max-width: 600px) { .seg.even button { padding-left: 8px; padding-right: 8px; } }
 .grid2.even-f { row-gap: 12px; }
 .grid2.even-f :is(select, input) { box-sizing: border-box; height: 42px; }
+
+/* Sheet footers share the sheet's own surface (themes that tint .drawer used to leave a mismatched --bg band), and the rate source wraps */
+.drawer footer { background: transparent; }
+.drawer .row .name:has(> .sub-s) { white-space: normal; overflow-wrap: anywhere; }
