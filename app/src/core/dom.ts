@@ -4,31 +4,32 @@ import { BUZZ_DELETE, buzz } from './haptics';
 
 /* ================= UI plumbing ================= */
 const ICONS: Record<string, Html> = {
-  overview: html`<path d="M3 12l9-8 9 8M5 10v10h14V10"/>`,
-  transactions: html`<path d="M4 7h13M13 3l4 4-4 4M20 17H7M11 13l-4 4 4 4"/>`,
-  accounts: html`<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/>`,
-  budgets: html`<circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 5"/>`,
+  overview: html`<path class="p1" d="M3 12l9-8 9 8"/><path d="M5 10v10h14V10"/>`,
+  transactions: html`<path class="p1" d="M4 7h13M13 3l4 4-4 4"/><path class="p2" d="M20 17H7M11 13l-4 4 4 4"/>`,
+  accounts: html`<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path class="p1" d="M7 15h3"/>`,
+  budgets: html`<circle cx="12" cy="12" r="9"/><path class="p1" d="M12 3v9l6 5"/>`,
   more: html`<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>`,
-  categories: html`<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>`,
-  bills: html`<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>`,
-  forecast: html`<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>`,
+  categories: html`<path class="p1" d="M4 4h7v7H4z"/><path class="p2" d="M13 4h7v7h-7z"/><path class="p3" d="M4 13h7v7H4z"/><path class="p4" d="M13 13h7v7h-7z"/>`,
+  bills: html`<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path class="p1" pathLength="1" d="M9 8h6"/><path class="p2" pathLength="1" d="M9 12h6"/>`,
+  forecast: html`<path class="p1" pathLength="1" d="M3 17l6-6 4 4 8-8"/><path class="p2" d="M15 7h6v6"/>`,
   inbox: html`<path d="M22 12h-6l-2 3h-4l-2-3H2M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/>`,
   loans: html`<path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>`,
   recurring: html`<path d="M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4"/>`,
   rules: html`<path d="M4 6h10M4 12h16M4 18h7M17 4v4M11 16v4"/>`,
   map: html`<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>`,
   recap: html`<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M8 15l2.5 2.5L16 12"/>`,
-  review: html`<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/>`,
-  reports: html`<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>`,
-  settings: html`<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>`,
+  review: html`<circle cx="12" cy="12" r="9"/><path class="p1" pathLength="1" d="M8 12.5l2.5 2.5L16 9.5"/>`,
+  reports: html`<path class="p1" d="M4 20V10"/><path class="p2" d="M10 20V4"/><path class="p3" d="M16 20v-7"/><path d="M22 20H2"/>`,
+  settings: html`<circle class="p2" cx="12" cy="12" r="3"/><path class="p1" d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>`,
   piggy: html`<path d="M5 11a7 6 0 0 1 13-2h2v4l-2 1-1 4h-3v-2h-4v2H7l-1-4a5 5 0 0 1-1-3z"/><circle cx="15" cy="11" r=".6"/>`,
   search: html`<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>`,
   scorecard: html`<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 16v-3M12 16V8M16 16v-5"/>`,
   year: html`<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M12 11.5l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z"/>`,
   timeline: html`<path d="M12 2v20"/><circle cx="12" cy="6" r="2.2"/><circle cx="12" cy="14" r="2.2"/><path d="M14.5 6H20M4 14h5.5M14.5 14H18"/>`,
   spark: html`<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>`,
-  eye: html`<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>`,
-  eyeoff: html`<path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.8 8.3 2 12 2 12s3.6 7 10 7c1.6 0 3-.4 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/>`,
+  eye: html`<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle class="p1" cx="12" cy="12" r="3"/>`,
+  eyeoff: html`<path class="p1" pathLength="1" d="M3 3l18 18"/><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.8 8.3 2 12 2 12s3.6 7 10 7c1.6 0 3-.4 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/>`,
+  bulb: html`<path class="p1" d="M9 18h6M10 21h4"/><path class="p2" d="M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/>`,
   viewlist: html`<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>`,
   viewcal: html`<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>`,
   density: html`<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>`,
@@ -37,7 +38,7 @@ export const icon = (k: string) => html`<svg viewBox="0 0 24 24" fill="none" str
 export const NAV = [['', 'Overview', 'overview'], ['forecast', 'Forecast', 'forecast'], ['transactions', 'Transactions', 'transactions'], ['review', 'To do', 'review'],
   ['accounts', 'Accounts', 'accounts'], ['loans', 'Loan planner', 'loans'],
   ['budgets', 'Budgets', 'budgets'], ['categories', 'Categories & tags', 'categories'], ['bills', 'Bills', 'bills'], ['recurring', 'Recurring', 'recurring'],
-  ['piggy', 'Piggy banks', 'piggy'], ['rules', 'Rules', 'rules'], ['recap', 'Monthly recap', 'recap'], ['year', 'Year in Money', 'year'], ['scorecard', 'Money scorecard', 'scorecard'], ['timeline', 'Timeline', 'timeline'], ['ask', 'Ask a question', 'spark'], ['unusual', 'Unusual charges', 'eye'], ['map', 'Spending map', 'map'], ['reports', 'Reports', 'reports'], ['settings', 'Settings', 'settings']];
+  ['piggy', 'Piggy banks', 'piggy'], ['rules', 'Rules', 'rules'], ['recap', 'Monthly recap', 'recap'], ['year', 'Year in Money', 'year'], ['scorecard', 'Money scorecard', 'scorecard'], ['timeline', 'Timeline', 'timeline'], ['ask', 'Ask a question', 'spark'], ['unusual', 'Unusual charges', 'bulb'], ['map', 'Spending map', 'map'], ['reports', 'Reports', 'reports'], ['settings', 'Settings', 'settings']];
 // Pages that share a top-level menu item. The first page of each hub is its menu item; the others are tabs on every page of the hub
 // (every address still works, and the search finds each page by name)
 export const HUBS: Record<string, [string, string][]> = {

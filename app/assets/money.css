@@ -2106,54 +2106,63 @@
   .nw-tl { display: inline-flex; align-items: center; gap: 1px; color: var(--muted); text-decoration: none; }
   .nw-tl svg { width: 13px; height: 13px; }
   @media (hover: hover) { .nw-tl:hover { color: var(--text); } }
-  /* ---------- Hover: the icon under the mouse (and only that one) springs up 1px, grows a little and takes the accent, then plays one short
-     motion of its own: a spring wind-up for the gear, a squash-and-hop for Overview, a blink for the eye, the arrow of Open Firefly III
-     leaving up-right and the one of Sign out leaving the door (data-ic, set in drawNav / index.html). Individual transform properties on the
-     svg or its arrow only: no layout, no reflow, so the collapsed rail's centring and the charts are untouched. Each motion ends back on
-     the resting pose (no snap). Mouse and trackpad only, never with Reduce motion, never on the current page's icon ---------- */
+  /* ---------- Hover: the icon under the mouse (and only that one) takes the accent and its parts move, one short motion each (data-ic, set in
+     drawNav / index.html; the parts are the p1..p4 shapes inside each icon): the roof lifts, the two arrows pass each other, the check and the
+     receipt lines draw themselves, the clock hand ticks, the bars grow, the bulb lights, the card's chip line swipes, the tiles dip in turn,
+     the gear spins and its centre pulses, the pupil looks around, the arrows of Open Firefly III and Sign out leave and come back.
+     Individual transform properties on the parts only: no layout, no reflow, so the collapsed rail's centring and the charts are untouched.
+     Each motion ends on the resting pose. Mouse and trackpad only, never with Reduce motion, never on the current page's icon ---------- */
   @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-    .side { --spring: cubic-bezier(.22, 1, .36, 1); }
-    .side :is(.nav a, .side-search, .side-tg, .foot .toggles :is(button, a)) svg { transition: scale .3s var(--spring), translate .3s var(--spring), color var(--dur-fast) var(--ease-out); }
-    .side :is(.nav a:not(.on), .side-search, .side-tg, .foot .toggles :is(button, a)):hover svg { scale: 1.12; translate: 0 -1px; color: var(--accent); animation: ic-wiggle .6s var(--spring); }
-    .side .nav a:not(.on)[data-ic=settings]:hover svg { animation: ic-gear .8s var(--ease-glide); }
-    .side .nav a:not(.on)[data-ic=overview]:hover svg { animation: ic-hop .6s var(--ease-out); }
-    .side .nav a:not(.on)[data-ic=transactions]:hover svg { animation: ic-swap .55s var(--ease-out); }
-    .side .nav a:not(.on)[data-ic=review]:hover svg { animation: ic-pop .55s var(--spring); }
-    .side .nav a:not(.on)[data-ic=budgets]:hover svg { animation: ic-spin .8s var(--ease-glide); }
-    .side .nav a:not(.on)[data-ic=bills]:hover svg { animation: ic-sway .6s ease-in-out; }
-    .side .nav a:not(.on)[data-ic=forecast]:hover svg { animation: ic-rise .55s var(--spring); }
-    .side .nav a:not(.on)[data-ic=reports]:hover svg { transform-origin: 50% 100%; animation: ic-grow .6s var(--spring); }
-    .side .nav a:not(.on)[data-ic=accounts]:hover svg { animation: ic-tilt .6s var(--spring); }
-    .side .nav a:not(.on)[data-ic=categories]:hover svg { animation: ic-quarter .6s var(--ease-glide); }
-    .side .nav a:not(.on)[data-ic=piggy]:hover svg { animation: ic-bounce .7s var(--ease-out); }
-    .side .nav a:not(.on)[data-ic=spark]:hover svg { animation: ic-twinkle .7s var(--spring); }
-    .side .foot .toggles :is(button, a)[data-ic=eye]:hover svg, .side .foot .toggles :is(button, a)[data-ic=eyeoff]:hover svg { animation: ic-blink .5s ease-in-out; }
-    .side-search:hover svg { transform-origin: 40% 40%; animation: ic-search .7s var(--spring); }
-    .side-tg:hover svg { animation: ic-side .5s var(--spring); }
-    html.side-mini .side-tg:hover svg { animation-name: ic-side-r; }
-    .side .foot .toggles :is(a, button)[data-ic=external]:hover svg, .side .foot .toggles :is(a, button)[data-ic=signout]:hover svg { animation: none; }
-    .side .foot .toggles .ic-a { transition: translate .3s var(--spring); }
-    .side .foot .toggles [data-ic=external]:hover .ic-a { animation: ic-arrow-ne .6s var(--spring); }
-    .side .foot .toggles [data-ic=signout]:hover .ic-a { animation: ic-arrow-out .65s var(--spring); }
-    @keyframes ic-wiggle { 20% { rotate: -10deg; } 45% { rotate: 8deg; } 70% { rotate: -4deg; } }
-    @keyframes ic-gear { 55% { rotate: 80deg; } }
-    @keyframes ic-hop { 30% { translate: 0 -5px; scale: .95 1.1; } 55% { translate: 0 0; scale: 1.14 .9; } 75% { translate: 0 -2px; } }
-    @keyframes ic-swap { 30% { translate: 4px -1px; } 65% { translate: -3px -1px; } }
-    @keyframes ic-pop { 35% { scale: 1.3; rotate: -8deg; } 65% { scale: 1.02; rotate: 4deg; } }
+    .side :is(.nav a, .side-search, .side-tg, .foot .toggles :is(button, a)) svg { transition: color var(--dur-fast) var(--ease-out); }
+    .side :is(.nav a:not(.on), .side-search, .side-tg, .foot .toggles :is(button, a)):hover svg { color: var(--accent); }
+    .side svg [class^=p], .side svg .ic-a { transform-origin: 12px 12px; }
+    .side .nav a:not(.on)[data-ic=overview]:hover .p1 { animation: ic-roof .6s var(--ease-out); }
+    .side .nav a:not(.on)[data-ic=transactions]:hover .p1 { animation: ic-pass .6s ease-in-out; }
+    .side .nav a:not(.on)[data-ic=transactions]:hover .p2 { animation: ic-pass-r .6s ease-in-out; }
+    .side .nav a:not(.on)[data-ic=review]:hover .p1, .side .nav a:not(.on)[data-ic=bills]:hover :is(.p1, .p2), .side .nav a:not(.on)[data-ic=forecast]:hover .p1,
+    .side .foot .toggles [data-ic=eyeoff]:hover .p1 { stroke-dasharray: 1 2; animation: ic-draw .55s var(--ease-out) backwards; }
+    .side .nav a:not(.on)[data-ic=bills]:hover .p2 { animation-delay: .15s; }
+    .side .nav a:not(.on)[data-ic=forecast]:hover .p2 { animation: ic-head .3s ease-out .35s backwards; }
+    .side .nav a:not(.on)[data-ic=budgets]:hover .p1 { animation: ic-tick .8s steps(6); }
+    .side .nav a:not(.on)[data-ic=reports]:hover :is(.p1, .p2, .p3) { transform-origin: 4px 20px; animation: ic-bar .5s var(--ease-out) backwards; }
+    .side .nav a:not(.on)[data-ic=reports]:hover .p2 { transform-origin: 10px 20px; animation-delay: .08s; }
+    .side .nav a:not(.on)[data-ic=reports]:hover .p3 { transform-origin: 16px 20px; animation-delay: .16s; }
+    .side .nav a[data-ic=bulb] .p2 { fill: currentColor; fill-opacity: 0; transition: fill-opacity .3s ease; }
+    .side .nav a:not(.on)[data-ic=bulb]:hover .p2 { fill-opacity: .2; animation: ic-glow .7s linear; }
+    .side .nav a:not(.on)[data-ic=accounts]:hover .p1 { animation: ic-swipe .7s ease-in-out; }
+    .side .nav a:not(.on)[data-ic=categories]:hover :is(.p1, .p2, .p3, .p4) { animation: ic-tile .5s ease-in-out; }
+    .side .nav a:not(.on)[data-ic=categories]:hover .p1 { transform-origin: 7.5px 7.5px; }
+    .side .nav a:not(.on)[data-ic=categories]:hover .p2 { transform-origin: 16.5px 7.5px; animation-delay: .08s; }
+    .side .nav a:not(.on)[data-ic=categories]:hover .p4 { transform-origin: 16.5px 16.5px; animation-delay: .16s; }
+    .side .nav a:not(.on)[data-ic=categories]:hover .p3 { transform-origin: 7.5px 16.5px; animation-delay: .24s; }
+    .side .nav a:not(.on)[data-ic=settings]:hover .p1 { animation: ic-spin .9s cubic-bezier(.65, 0, .35, 1); }
+    .side .nav a:not(.on)[data-ic=settings]:hover .p2 { animation: ic-pulse .4s ease-in-out .5s; }
+    .side .foot .toggles [data-ic=eye]:hover .p1 { animation: ic-look .9s ease-in-out; }
+    .side-search:hover .p1 { transform-origin: 11px 11px; animation: ic-lens .6s ease-in-out; }
+    .side-search:hover .p2 { animation: ic-handle .6s ease-in-out; }
+    .side-tg:hover .p1 { animation: ic-div .5s ease-in-out; }
+    .side-tg:hover .p2 { animation: ic-div-a .5s ease-in-out; }
+    .side .foot .toggles [data-ic=external]:hover .ic-a { animation: ic-launch .7s var(--ease-out); }
+    .side .foot .toggles [data-ic=signout]:hover .ic-a { animation: ic-exit .7s var(--ease-out); }
+    @keyframes ic-roof { 35% { translate: 0 -3px; } 65% { translate: 0 .5px; } }
+    @keyframes ic-pass { 50% { translate: 4px 0; } }
+    @keyframes ic-pass-r { 50% { translate: -4px 0; } }
+    @keyframes ic-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+    @keyframes ic-head { from { opacity: 0; translate: -3px 3px; } }
+    @keyframes ic-tick { to { rotate: 360deg; } }
+    @keyframes ic-bar { from { scale: 1 .2; } }
+    @keyframes ic-glow { 0% { fill-opacity: 0; } 20% { fill-opacity: .45; } 35% { fill-opacity: .1; } 55% { fill-opacity: .4; } 100% { fill-opacity: .2; } }
+    @keyframes ic-swipe { 50% { translate: 8px 0; } }
+    @keyframes ic-tile { 50% { scale: .6; } }
     @keyframes ic-spin { to { rotate: 360deg; } }
-    @keyframes ic-sway { 25% { rotate: -8deg; } 75% { rotate: 8deg; } }
-    @keyframes ic-rise { 35% { translate: 3px -4px; } 65% { translate: -1px 0; } }
-    @keyframes ic-grow { 30% { scale: 1 1.2; } 55% { scale: 1 .94; } }
-    @keyframes ic-tilt { 40% { rotate: -10deg; translate: 0 -2px; } 70% { rotate: 4deg; } }
-    @keyframes ic-quarter { to { rotate: 90deg; } }
-    @keyframes ic-bounce { 25% { translate: 0 -5px; rotate: -6deg; } 50% { translate: 0 0; rotate: 0deg; } 70% { translate: 0 -2px; rotate: 4deg; } }
-    @keyframes ic-twinkle { 40% { scale: 1.35; rotate: 20deg; } }
-    @keyframes ic-blink { 40% { scale: 1.12 .08; } }
-    @keyframes ic-search { 30% { rotate: -18deg; } 60% { rotate: 12deg; } }
-    @keyframes ic-side { 40% { translate: -2px -1px; } }
-    @keyframes ic-side-r { 40% { translate: 2px -1px; } }
-    @keyframes ic-arrow-ne { 40% { translate: 2.5px -2.5px; } }
-    @keyframes ic-arrow-out { 40% { translate: 4px 0; } }
+    @keyframes ic-pulse { 50% { scale: 1.6; } }
+    @keyframes ic-look { 25% { translate: -3px 0; } 65% { translate: 3px 0; } }
+    @keyframes ic-lens { 50% { scale: 1.18; } }
+    @keyframes ic-handle { 50% { translate: 1.5px 1.5px; } }
+    @keyframes ic-div { 50% { translate: -3px 0; } }
+    @keyframes ic-div-a { 50% { translate: -2px 0; } }
+    @keyframes ic-launch { 45% { translate: 8px -8px; opacity: 0; } 46% { translate: -8px 8px; opacity: 0; } 100% { translate: 0 0; opacity: 1; } }
+    @keyframes ic-exit { 45% { translate: 10px 0; opacity: 0; } 46% { translate: -6px 0; opacity: 0; } 100% { translate: 0 0; opacity: 1; } }
   }
   /* Collapsed sidebar: the name of the icon under the mouse (dock.ts), in the chart tooltip's style, pointing at it */
   .side-tip { z-index: 60; padding: 6px 11px; font-size: var(--fs-sm); font-weight: 500; line-height: 1.35; white-space: nowrap; opacity: 0; visibility: hidden; }
