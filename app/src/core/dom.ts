@@ -73,7 +73,7 @@ export const backLink = (href: string, label: string) => html`<p class="back-row
 export function drawNav(active: string) {
   const on = hubOf(active), cur = NAV.find(n => n[0] === active) || NAV.find(n => n[0] === on);
   document.title = cur && cur[0] ? cur[1] + ' · Money' : 'Money';      // one title per page, for the tab, history and bookmarks
-  const a = (r: string) => { const [, label, ic] = navItem(r); return html`<a href="#/${r}" class="${r === on ? 'on' : ''}" title="${label}" data-onmouseenter="App.prefetch('${r}')">${icon(ic)}<span>${label}</span></a>`; };
+  const a = (r: string) => { const [, label, ic] = navItem(r); return html`<a href="#/${r}" class="${r === on ? 'on' : ''}" title="${label}" data-ic="${ic}" data-onmouseenter="App.prefetch('${r}')">${icon(ic)}<span>${label}</span></a>`; };
   // Drawn once, then only the lit item changes: the links keep their hover, focus and tap state, and nothing under the pointer is replaced
   const nav = el('nav'), foot = el('navFoot'), groups = navGroups();
   const sig = groups.map(([t, rs]) => t + ':' + rs.join(',')).join('|') + '#' + document.documentElement.lang;

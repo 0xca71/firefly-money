@@ -2106,10 +2106,35 @@
   .nw-tl { display: inline-flex; align-items: center; gap: 1px; color: var(--muted); text-decoration: none; }
   .nw-tl svg { width: 13px; height: 13px; }
   @media (hover: hover) { .nw-tl:hover { color: var(--text); } }
-  /* ---------- Hover: the icon under the mouse (and only that one) grows a little; mouse and trackpad only, never with Reduce motion ---------- */
+  /* ---------- Hover: the icon under the mouse (and only that one) lifts 1px, grows a little and takes the accent, with one small motion of its own
+     per icon (data-ic, set in drawNav). Individual transform properties on the svg only: no layout, no reflow, so the collapsed rail's centring and the charts are untouched.
+     Mouse and trackpad only, never with Reduce motion, never on the current page's icon ---------- */
   @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-    .side .nav a svg, .side-search svg, .side-tg svg { transition: scale var(--dur-base) var(--ease-out), transform var(--dur-slow) var(--ease-glide); }
-    .side .nav a:hover svg, .side-search:hover svg, .side-tg:hover svg { scale: 1.2; }
+    .side .nav a svg, .side-search svg, .side-tg svg { transition: scale var(--dur-fast) var(--ease-out), translate var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+    .side .nav a:not(.on):hover svg, .side-search:hover svg, .side-tg:hover svg { scale: 1.08; translate: 0 -1px; color: var(--accent); }
+    .side .nav a:not(.on):hover svg { animation: ic-nudge .5s var(--ease-out); }
+    .side .nav a[data-ic=settings]:not(.on):hover svg { animation-name: ic-turn; }
+    .side .nav a[data-ic=overview]:not(.on):hover svg { animation-name: ic-hop; }
+    .side .nav a[data-ic=transactions]:not(.on):hover svg { animation-name: ic-slide; }
+    .side .nav a[data-ic=review]:not(.on):hover svg { animation-name: ic-pop; }
+    .side .nav a[data-ic=budgets]:not(.on):hover svg { animation-name: ic-tick; }
+    .side .nav a[data-ic=bills]:not(.on):hover svg { animation-name: ic-sway; }
+    .side .nav a[data-ic=forecast]:not(.on):hover svg { animation-name: ic-rise; }
+    .side .nav a[data-ic=reports]:not(.on):hover svg { animation-name: ic-rise; }
+    .side .nav a[data-ic=eye]:not(.on):hover svg { animation-name: ic-pop; }
+    .side .nav a[data-ic=accounts]:not(.on):hover svg { animation-name: ic-sway; }
+    .side .nav a[data-ic=categories]:not(.on):hover svg { animation-name: ic-turn-sm; }
+    .side .nav a[data-ic=piggy]:not(.on):hover svg { animation-name: ic-bounce; }
+    @keyframes ic-nudge { 50% { rotate: 6deg; } }
+    @keyframes ic-turn { to { rotate: 30deg; } }
+    @keyframes ic-turn-sm { to { rotate: 15deg; } }
+    @keyframes ic-hop { 40% { translate: 0 -3px; } }
+    @keyframes ic-bounce { 30% { translate: 0 -4px; } 60% { translate: 0 0; } 80% { translate: 0 -2px; } }
+    @keyframes ic-slide { 40% { translate: 2px -1px; } }
+    @keyframes ic-pop { 40% { scale: 1.2; } }
+    @keyframes ic-tick { to { rotate: 20deg; } }
+    @keyframes ic-sway { 25% { rotate: -6deg; } 75% { rotate: 6deg; } }
+    @keyframes ic-rise { 40% { translate: 0 -3px; } }
   }
   /* Collapsed sidebar: the name of the icon under the mouse (dock.ts), in the chart tooltip's style, pointing at it */
   .side-tip { z-index: 60; padding: 6px 11px; font-size: var(--fs-sm); font-weight: 500; line-height: 1.35; white-space: nowrap; opacity: 0; visibility: hidden; }
