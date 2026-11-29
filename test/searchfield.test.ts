@@ -13,14 +13,14 @@ describe('search field edge', () => {
   it('both search fields use the --field-edge border', () => {
     expect(css).toMatch(/\.sheet-search \{[^}]*border: 1px solid var\(--field-edge\)/);
     expect(css).toMatch(/\.side-search \{[^}]*border: 1px solid var\(--field-edge\)/);
-    expect(css).toMatch(/--field-edge: color-mix\(in srgb, var\(--muted\) 75%, var\(--panel\)\)/);
+    expect(css).toMatch(/--field-edge: color-mix\(in srgb, var\(--muted\) 80%, var\(--panel\)\)/);
   });
   it('the border clears 3:1 on the panel in every solid theme', () => {
     const themes = [...css.matchAll(/html\[data-theme="([a-z]+)"\]\s*\{([^}]*)\}/g)].filter(m => /--panel:\s*#[0-9a-f]{6}/i.test(m[2]) && /--muted:\s*#[0-9a-f]{6}/i.test(m[2]));
     expect(themes.length).toBeGreaterThan(5);
     for (const m of themes) {
       const panel = hex(/--panel:\s*(#[0-9a-f]{6})/i.exec(m[2])![1]), muted = hex(/--muted:\s*(#[0-9a-f]{6})/i.exec(m[2])![1]);
-      expect(ratio(mix(muted, .75, panel), panel), m[1]).toBeGreaterThanOrEqual(3);
+      expect(ratio(mix(muted, .8, panel), panel), m[1]).toBeGreaterThanOrEqual(3);
     }
   });
 });

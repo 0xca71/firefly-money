@@ -3,7 +3,7 @@
   --fs-2xs: 11px; --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; --fs-base: 15px; --fs-lg: 17px;
     --bg: #f6f5f1; --panel: #ffffff; --line: #e9e7e0; --text: #22221f; --muted: #6a665c;
     --faint: #efede7; --good: #4f7260; --spend: #a85a38; --income: #9fb8a8; --warn: #b8893a;
-    --field-edge: color-mix(in srgb, var(--muted) 75%, var(--panel)); --radius: 20px; --r-xs: 6px; --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 24px; --r-pill: 999px; --shadow: 0 18px 50px rgba(34, 34, 31, .12);
+    --field-edge: color-mix(in srgb, var(--muted) 80%, var(--panel)); --radius: 20px; --r-xs: 6px; --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 24px; --r-pill: 999px; --shadow: 0 18px 50px rgba(34, 34, 31, .12);
   }
   @media (prefers-color-scheme: dark) {
     :root {
