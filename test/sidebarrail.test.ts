@@ -16,13 +16,26 @@ describe('Collapsed sidebar rail', () => {
     expect(css).toContain('html.side-mini .side-tg { --tg-w: min(30px, var(--row, 30px)); margin-right: calc(20px - var(--tg-w) / 2); }');
     expect(css).not.toMatch(/html\.side-mini \.side-tg \{ margin-right: 4px/);
   });
-  it('animates only the hovered, non-current icon: 1px lift + 1.08 scale, own motion per icon, pointer-only and never with Reduce motion', () => {
-    const blk = css.slice(css.indexOf('@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {\n    .side .nav a svg'));
-    expect(blk).toContain('.side .nav a:not(.on):hover svg, .side-search:hover svg, .side-tg:hover svg { scale: 1.08; translate: 0 -1px; color: var(--accent); }');
-    expect(blk).toContain('.side .nav a[data-ic=settings]:not(.on):hover svg { animation-name: ic-turn; }');
-    expect(blk).toContain('@keyframes ic-turn { to { rotate: 30deg; } }');
+  it('animates only the hovered, non-current icon: spring lift + scale, own motion per icon, pointer-only and never with Reduce motion', () => {
+    const blk = css.slice(css.indexOf('@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {\n    .side { --spring'));
+    expect(blk).toContain('{ scale: 1.12; translate: 0 -1px; color: var(--accent); animation: ic-wiggle .6s var(--spring); }');
+    expect(blk).toContain('.side .nav a:not(.on)[data-ic=settings]:hover svg { animation: ic-gear .8s var(--ease-glide); }');
+    expect(blk).toContain('@keyframes ic-gear { 55% { rotate: 80deg; } }');
+    for (const k of ['hop', 'swap', 'pop', 'spin', 'sway', 'rise', 'grow', 'tilt', 'quarter', 'bounce', 'twinkle', 'blink', 'search', 'side']) expect(blk).toContain('@keyframes ic-' + k + ' ');
     expect(css).not.toContain('--dock');
     expect(dock).not.toContain('--dock');
     expect(readFileSync('app/src/core/dom.ts', 'utf8')).toContain('data-ic="${ic}"');
   });
+  it('collapsed rail keeps Open Firefly III and Sign out as icons, centred like Hide amounts, with the arrow animating on its own', () => {
+    const html = readFileSync('app/index.html', 'utf8');
+    expect(html).toMatch(/<a id="ffLink" data-ic="external"[^>]*><svg[^>]*aria-hidden="true">.*<g class="ic-a">.*<\/svg><span>Open Firefly III<\/span><\/a>/);
+    expect(html).toMatch(/<button type="button" data-ic="signout"[^>]*><svg[^>]*aria-hidden="true">.*<g class="ic-a">.*<\/svg><span>Sign out<\/span><\/button>/);
+    expect(html.indexOf('id="ffLink"')).toBeGreaterThan(html.indexOf('<div class="toggles">'));
+    expect(css).toContain('html.side-mini .side .foot .toggles a { padding-left: 12.5px; padding-right: 0; }');
+    expect(css).not.toContain('.side .foot > :is(#ffLink, button)');
+    expect(css).toContain('@keyframes ic-arrow-ne { 40% { translate: 2.5px -2.5px; } }');
+    expect(css).toContain('@keyframes ic-arrow-out { 40% { translate: 4px 0; } }');
+    expect(dock).toContain(".foot .toggles :is(button, a)'");
+  });
+
 });

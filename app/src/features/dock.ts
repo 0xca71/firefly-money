@@ -1,7 +1,7 @@
 /* Collapsed sidebar: each icon's name in a label beside it, on hover or keyboard focus. The label is fixed to the page
    (the sidebar clips anything that pokes out of it) and replaces the browser's own slower title tooltip. */
 let tip: HTMLElement | null = null, tipFor: HTMLElement | null = null;
-const ITEM = '.nav a, .side-search, .side-tg, .foot .toggles button';
+const ITEM = '.nav a, .side-search, .side-tg, .foot .toggles :is(button, a)';
 function tipText(a: HTMLElement) {
   return (a.querySelector(':scope > span')?.textContent || a.getAttribute('aria-label') || a.dataset.title || a.title || '').trim();
 }
