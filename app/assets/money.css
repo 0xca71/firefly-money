@@ -1868,6 +1868,10 @@
   .bring .name { font-size: var(--fs-sm); font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bring .sub-s { font-size: var(--fs-2xs); }
   .ring.warn .seg { stroke: var(--warn); } .ring.over .seg { stroke: var(--spend); }
+  /* Past 100%: the ring stays full and a thinner, lighter second lap on the same circle shows the excess */
+  .ring .lap { stroke: color-mix(in srgb, #fff 62%, var(--spend)); stroke-width: 4; stroke-linecap: round; }
+  .ring .mid strong:is(.l4, .l5) { letter-spacing: -.02em; white-space: nowrap; } .ring .mid strong.l4 { font-size: .84em; } .ring .mid strong.l5 { font-size: .66em; }
+  :is(#view.anim, .pop) .ring .lap { animation: sweepIn .6s cubic-bezier(.3, 0, .2, 1) both; animation-delay: calc(.25s + var(--at, 0) * .9s); }
   .list .row.more { color: var(--muted); font-size: var(--fs-sm); text-decoration: none; }
   /* Customize as an icon on a phone, so the month picker and it share one row */
   .dash-edit { display: inline-flex; align-items: center; gap: 8px; }

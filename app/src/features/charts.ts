@@ -110,10 +110,17 @@ export function miniLine(vals: number[], color: string, label: string) {
   const line = smoothPath(vals.map((v, i) => [W * i / Math.max(1, n - 1), 4 + (H - 8) * (1 - (v - lo) / (hi - lo))]));
   return html`<svg class="mini-line" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${label}"><path d="${line} L${W} ${H} L0 ${H} Z" fill="${color}" fill-opacity=".14"/><path d="${line}" fill="none" stroke="${color}" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>`;
 }
-// How far along something is (a goal, a loan), as a ring with the percentage (or `mid`) in the middle
+// The real share used, for budgets that can pass 100%: whole numbers, "300%+" past 300 so a tiny budget with a big spend stays short
+export const PCT_CAP = 300;
+export function pctLabel(pct: number) { const p = Number.isFinite(pct) ? Math.max(0, pct) : 0; return p > PCT_CAP ? PCT_CAP + '%+' : Math.round(p) + '%'; }
+// How much of the ring is the second lap: the share over 100%, at most one full extra lap
+export function overLap(pct: number) { return Number.isFinite(pct) && pct > 100 ? Math.min(100, pct - 100) : 0; }
+// How far along something is (a goal, a budget), as a ring with the percentage (or `mid`) in the middle. Past 100% the ring stays full and a
+// thinner second lap shows the excess (one extra lap at most).
 export function ring(pct: number, cls = '', sub = '', mid = '') {
-  const p = Math.max(0, Math.min(100, pct));
-  return html`<div class="ring ${cls}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="base" cx="60" cy="60" r="50"/><circle class="seg" cx="60" cy="60" r="50" pathLength="100" stroke-dasharray="${p.toFixed(2)} ${(100 - p).toFixed(2)}" style="--at:0"/></svg><div class="mid"><strong class="num">${mid || p.toFixed(0) + '%'}</strong>${sub ? html`<span>${sub}</span>` : ''}</div></div>`;
+  const p = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0)), o = overLap(pct), label = mid || pctLabel(pct);
+  const lap = o > 0 ? html`<circle class="lap" cx="60" cy="60" r="50" pathLength="100" stroke-dasharray="${o.toFixed(2)} ${(100 - o).toFixed(2)}" style="--at:1"/>` : '';
+  return html`<div class="ring ${cls}${o > 0 ? ' over' : ''}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="base" cx="60" cy="60" r="50"/><circle class="seg" cx="60" cy="60" r="50" pathLength="100" stroke-dasharray="${p.toFixed(2)} ${(100 - p).toFixed(2)}" style="--at:0"/>${lap}</svg><div class="mid"><strong class="num${label.length > 3 ? ' l' + Math.min(5, label.length) : ''}">${label}</strong>${sub ? html`<span>${sub}</span>` : ''}</div></div>`;
 }
 
 // Two amounts over time (earned and spent) as smooth lines, the first with a soft fill under it
