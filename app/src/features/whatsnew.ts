@@ -26,6 +26,15 @@ const ICONS: Record<string, Html> = {
 };
 type Notes = { lead: string, items: [string, string, string][] };
 const NOTES: Record<string, Notes> = {
+  '2.8.0': { lead: 'A simpler sidebar, a smoother Bills page, more flexible loans and piggy banks, and calmer motion.', items: [
+    ['list', 'Simpler sidebar', '21 items folded into 10 plus Settings, with related pages as tabs. Every icon has its own hover motion.'],
+    ['bento', 'One page head', 'The same title, subtitle and tab strip on every page, kept in place while pages load. On phones the title slims down as you scroll.'],
+    ['calendar', 'Bills by month', 'Bills lists what is due in the selected month, with Show all bills and Not due this month. Split payments link into one row, and bills can use their own currency.'],
+    ['split', 'Loans and piggy banks', 'A chosen loan strategy sends every freed payment to one loan. Piggy banks can span several accounts with an amount each.'],
+    ['pulse', 'Budget rings', 'Rings show the real percent past 100 with a second lap for the overshoot.'],
+    ['glass', 'Readable custom backgrounds', 'Text, cards and accents follow your background so every theme stays readable.'],
+    ['sliders', 'Calmer and faster', 'Folding the sidebar no longer redraws the Overview, the page resizes with the rail, and the Budgets icon hover is smooth.'],
+  ] },
   '2.7.0': { lead: 'German, a Money scorecard and Habits, Activity in 3D, and a lot of polish.', items: [
     ['globe', 'German translation', 'Pick Deutsch in Settings → Appearance → Language. English stays the default. Thanks to Psykosoldier for the translation.'],
     ['pulse', 'Money scorecard and Habits', 'A personality card and six rating cards for how you handle money, plus Habits. Add them from Customize.'],
