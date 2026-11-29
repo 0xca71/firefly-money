@@ -84,9 +84,21 @@ export function createMockApi(now = new Date()) {
   const BUDGETS: Record<string, string> = { Food: '1', Fun: '2', Transport: '3', Shopping: '4' };
   const ACC_BY = Object.fromEntries(ACC.map(a => [a.id, a]));
 
-  const PIGGIES = ([['Emergency fund', 10000, 6200, null], ['Summer trip', 2400, 950, iso(TODAY + 200 * DAY)]] as [string, number, number, string | null][])
-    .map(([name, t, c, date], i) => ({ id: String(i + 1), attributes: { name, target_amount: String(t), current_amount: String(c), left_to_save: String(t - c),
-      target_date: date, active: true, accounts: [{ account_id: '2', name: 'High-Yield Savings', current_amount: String(c) }] } }));
+  // Piggy banks over one or more accounts (id, name, target, [account id, amount held there][], date)
+  const piggy = (id: string, name: string, target: number, links: [string, number][], date: string | null, group = '') => {
+    const cur = links.reduce((s, l) => s + l[1], 0);
+    return { id, attributes: { name, target_amount: String(target), current_amount: String(cur), left_to_save: String(target - cur), target_date: date, active: true, currency_code: 'USD', object_group_title: group,
+      accounts: links.map(([a, c]) => ({ account_id: a, name: ACC_BY[a] ? ACC_BY[a].attributes.name : '', current_amount: String(c) })) } };
+  };
+  const PIGGIES = [piggy('1', 'Emergency fund', 10000, [['2', 6200]], null), piggy('2', 'Summer trip', 2400, [['2', 600], ['1', 350]], iso(TODAY + 200 * DAY)), piggy('3', 'College fund', 5000, [['1', 3]], null)];
+  const savePiggy = (id: string, b: any) => {
+    const at = (PIGGIES.find(p => p.id === id) || { attributes: {} as any }).attributes;
+    const links: [string, number][] = (b.accounts || at.accounts || []).map((a: any) => [String(a.account_id), +a.current_amount]);
+    const row = piggy(id || String(Math.max(0, ...PIGGIES.map(p => +p.id)) + 1), b.name ?? at.name, +(b.target_amount ?? at.target_amount), links, (b.target_date ?? at.target_date) || null, b.object_group_title ?? at.object_group_title);
+    const k = PIGGIES.findIndex(p => p.id === row.id);
+    if (k >= 0) PIGGIES[k] = row; else PIGGIES.push(row);
+    return { data: row };
+  };
 
   // Bills: three that the payees above charge every month, and a yearly one with no charges yet (due in 18 days)
   const BILLS: [string, string, number, number, string, number, string, string | null][] = [  // id, name, lowest, highest, repeats, first due date, group, payee
@@ -372,6 +384,10 @@ export function createMockApi(now = new Date()) {
       }), q);
     }
     if (path === '/budget-limits') return page([{ id: '1', attributes: { budget_id: '1', amount: '750' } }, { id: '2', attributes: { budget_id: '2', amount: '200' } }, { id: '3', attributes: { budget_id: '3', amount: '160' } }, { id: '4', attributes: { budget_id: '4', amount: '240' } }], q);
+    if (path === '/piggy-banks' && method === 'POST') return savePiggy('', body);
+    if ((m = path.match(/^\/piggy-banks\/(\d+)$/)) && method === 'PUT') return savePiggy(m[1], body);
+    if ((m = path.match(/^\/piggy-banks\/(\d+)$/)) && method === 'DELETE') { const k = PIGGIES.findIndex(p => p.id === m![1]); if (k >= 0) PIGGIES.splice(k, 1); return null; }
+    if (/^\/piggy-banks\/\d+\/events$/.test(path)) return page([], q);
     if (path === '/piggy-banks') return page(PIGGIES, q);
     if (path === '/bills') return page(BILLS.map(b => billJson(b, q)), q);
     if ((m = path.match(/^\/bills\/(\d+)\/transactions$/))) return page(TX.filter(g => jd(g).bill_id === m![1] && inRange(g, q)), q);
