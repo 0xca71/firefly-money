@@ -117,7 +117,8 @@ VIEWS[''] = async (r, paint) => {
   if (un || unP) cats.set('Uncategorized', { name: 'Uncategorized', amt: un, prev: unP });
   rankCats([...cats.values()].map(c => ({ name: c.name, v: c.amt })));     // the feed's category colours follow the donut's
 
-  let unusual: Unusual | null = null, lastSlow: ApiData[] | null = null;     // odd charges: found after the page is up (below)
+  // (kept for this page across a redraw that only fits a new column count, so the attention card doesn't lose its row meanwhile)
+  let unusual: Unusual | null = unusualKept && unusualKept.key === (S.pageKey || '') ? unusualKept.u : null, lastSlow: ApiData[] | null = null;     // odd charges: found after the page is up (below)
   const build = (slow: ApiData[] | null) => {
     lastSlow = slow;
     const [prog, safe, insights, sparks, dayTx, incomeSrc, payNow, payPrev, piggies, nw, prevTx, monthCats, actTx, subAudit, scoreData, habTx, tagTotals] = slow || [];
@@ -155,16 +156,17 @@ VIEWS[''] = async (r, paint) => {
     W.forEach(w => { if (w[1] && !tileOn(w[0])) w[1] = 'off'; });     // off: not drawn, only offered under Add cards
     return html`${head('Overview', 'Your money at a glance', html`${monthNav()}${App.dashButton()}`)}${gettingStarted()}${App.dashboard(W)}`;
   };
+  // A redraw only to fit a new column count (the sidebar folding) waits for the data too, so cards never drop to placeholders.
   // Saved data (or a fast server): everything is here already, draw once. Another month waits longer, so its cards
   // glide from last month's in one go rather than dropping to placeholders and popping in (last month stays up, dimmed).
-  const quick = await Promise.race([slowP, sleep(paint.month ? 2500 : 60).then(() => null)]);
+  const quick = await Promise.race([slowP, sleep(paint.month || paint.relayout ? 2500 : 60).then(() => null)]);
   // Six months of spending for the odd-charges row: asked for only once the page is drawn and the network is quiet,
   // and only for the current month. Firefly not answering means no row (nothing is kept to show instead).
   const tok0 = S.tok, watch = () => {
     if (all || r.at || !paint.live || vy !== ny || vm !== nm || !tileOn('attention')) return;
     quiet(() => tok0 === S.tok).then(ok => ok ? loadUnusual() : null).then(u => {
       if (!u || tok0 !== S.tok || !u.flags.length) return;
-      unusual = u; fillIn(build(lastSlow)); setTimeout(rememberHeights, 600);
+      unusual = u; unusualKept = { key: S.pageKey || '', u }; fillIn(build(lastSlow)); setTimeout(rememberHeights, 600);
     }).catch(() => {});
   };
   if (quick || !paint.live) { paint(build(quick || await slowP)); watch(); setTimeout(rememberHeights, 600); return; }
@@ -176,13 +178,32 @@ VIEWS[''] = async (r, paint) => {
   watch();
   setTimeout(rememberHeights, 600);
 };
+let unusualKept: { key: string, u: Unusual } | null = null;
+// Whether a card on screen already shows what its next drawing would: not counting what the page fits to the window itself
+// (features/chartfit.ts scales charts with --sx, --sy and max-height; the Sankey redraws to its card's width), which the
+// markup never has, so a refresh or a new column count doesn't swap the card and replay its chart in
+function sameTile(a: HTMLElement, b: HTMLElement) {
+  if (a.innerHTML === b.innerHTML) return true;
+  const plain = (e: HTMLElement) => {
+    const c = e.cloneNode(true) as HTMLElement;
+    c.querySelectorAll<SVGSVGElement>('svg').forEach(s => {
+      s.style.removeProperty('--sx'); s.style.removeProperty('--sy'); s.style.removeProperty('max-height');
+      if (!s.getAttribute('style')) s.removeAttribute('style');
+      s.removeAttribute('preserveAspectRatio');
+      if (s.closest('.sk-box')) { const t = s.textContent || ''; ['viewBox', 'data-w', 'data-h'].forEach(n => s.removeAttribute(n)); s.replaceChildren(document.createTextNode(t)); }
+    });
+    c.querySelectorAll('details.chart-data, .legend, .sk-box').forEach(n => { if (n.classList.contains('sk-box')) n.removeAttribute('style'); else n.remove(); });     // (added or dropped by the page after it is drawn, features/a11y.ts)
+    return c.innerHTML;
+  };
+  return plain(a) === plain(b);
+}
 // Replace only the placeholders and the cards that changed, so the numbers already on screen don't redraw.
 function fillIn(markup: Html) {
   const v = el('view'), t = document.createElement('template'); t.innerHTML = String(markup);
   if (v.querySelector('#dash.moving')) return true;      // a card is being dragged: keep what's on screen until the next refresh
   const olds = [...v.querySelectorAll('#dash .w')] as HTMLElement[], news = [...t.content.querySelectorAll<HTMLElement>('#dash .w')];
   if (olds.map(w => w.dataset.w).join() !== news.map(w => w.dataset.w).join()) return false;      // a card came or went: redraw it all
-  olds.forEach((o, i) => { if (news[i].innerHTML !== o.innerHTML) { if (o.querySelector('.sk')) { const n = news[i]; n.classList.add('pop'); setTimeout(() => n.classList.remove('pop'), 2600); } o.replaceWith(news[i]); } });     // a card arriving plays its chart in
+  olds.forEach((o, i) => { if (!sameTile(o, news[i])) { if (o.querySelector('.sk')) { const n = news[i]; n.classList.add('pop'); setTimeout(() => n.classList.remove('pop'), 2600); } o.replaceWith(news[i]); } });     // a card arriving plays its chart in
   S.pageHtml = markup;
   bindSwipe();
   if (App.fitSankey) App.fitSankey();

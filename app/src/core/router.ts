@@ -46,7 +46,7 @@ export function hashWith(changes: Record<string, string | null | undefined>) {
 }
 // Each page module registers its view here by route name. A view draws the page by calling paint with its markup.
 export type RouteInfo = ReturnType<typeof parseHash> & { at?: [number, number] };     // at: see viewYM
-export type Paint = ((markup: Html | string) => void) & { live?: boolean, month?: boolean };
+export type Paint = ((markup: Html | string) => void) & { live?: boolean, month?: boolean, relayout?: boolean };
 export type View = (r: RouteInfo, paint: Paint) => Promise<unknown> | void;
 export const VIEWS: Record<string, View> = {};
 
@@ -135,7 +135,7 @@ function keepLabel(v: HTMLElement) {
   if (s && n && s.classList.contains('msliding') && labelHtml(n) === labelHtml(s)) { s.title = n.title; n.replaceWith(s); }
 }
 const IN_PLACE = new Set(['', 'reports', 'forecast', 'budgets', 'categories', 'bills', 'recap']);
-export async function route(opts: { nav?: boolean, quiet?: boolean, instant?: boolean } = {}) {
+export async function route(opts: { nav?: boolean, quiet?: boolean, instant?: boolean, relayout?: boolean } = {}) {
   syncToday();
   const r = parseHash(), tok = ++S.tok, v = el('view'), stepped = S.vtDir, startedAt = Date.now();
   // The same page with other options (a report's dates, an account's range, the forecast's horizon): its charts change
@@ -288,7 +288,7 @@ export async function route(opts: { nav?: boolean, quiet?: boolean, instant?: bo
     const t = vt('page', swap, () => { document.documentElement.dataset.vtdir = dir || ''; vtName(from, 'ptitle'); });
     if (t) t.kind = 'page';
   };
-  paint.live = true; paint.month = month;
+  paint.live = true; paint.month = month; paint.relayout = !!opts.relayout; paint.relayout = !!opts.relayout;
   try {
     await (VIEWS[r.name] || VIEWS[''])(r, paint);
     netFails = 0;

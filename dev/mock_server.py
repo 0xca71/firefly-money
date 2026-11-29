@@ -56,9 +56,33 @@ CATS = sorted({p[1] for p in PAYEES} | {'Salary', 'Travel', 'Rent'}) + ['Hobbies
 CAT_ID = {c: str(i + 1) for i, c in enumerate(CATS)}
 BUDGETS = {'Food': '1', 'Fun': '2'}
 
-PIGGIES = [{'id': str(i + 1), 'attributes': {'name': n, 'target_amount': str(t), 'current_amount': str(c), 'left_to_save': str(t - c), 'target_date': td, 'active': True,
-            'accounts': [{'account_id': '2', 'name': 'High-Yield Savings', 'current_amount': str(c)}]}}
-           for i, (n, t, c, td) in enumerate([('Emergency fund', 10000, 6200, None), ('Summer trip', 2400, 950, (TODAY + timedelta(days=200)).isoformat())])]
+# Piggy banks, each over one or more accounts (id: [(account id, amount held there)])
+PIGGY_ROWS = [('1', 'Emergency fund', 10000, [('2', 6200)], None), ('2', 'Summer trip', 2400, [('2', 600), ('1', 350)], (TODAY + timedelta(days=200)).isoformat()),
+              ('3', 'College fund', 5000, [('1', 3)], None)]
+PIGGIES = []
+def piggy_json(pid, name, target, links, td, group=''):
+    names = {a['id']: a['attributes']['name'] for a in ACC}
+    cur = sum(a for _, a in links)
+    return {'id': pid, 'attributes': {'name': name, 'target_amount': str(target), 'current_amount': str(cur), 'left_to_save': str(target - cur), 'target_date': td, 'active': True,
+            'currency_code': 'USD', 'object_group_title': group,
+            'accounts': [{'account_id': a, 'name': names.get(a, ''), 'current_amount': str(c)} for a, c in links]}}
+PIGGIES[:] = [piggy_json(*r) for r in PIGGY_ROWS]
+def piggy_save(pid, body):
+    # like Firefly: an account can't be asked for more than its balance minus what the other piggy banks hold on it
+    cur = next((p for p in PIGGIES if p['id'] == pid), None)
+    at = cur['attributes'] if cur else {}
+    links = [(str(r['account_id']), float(r['current_amount'])) for r in body['accounts']] if 'accounts' in body else [(a['account_id'], float(a['current_amount'])) for a in at.get('accounts', [])]
+    errs = {}
+    for k, (aid, amt) in enumerate(links):
+        bal = float(next(a['attributes']['current_balance'] for a in ACC if a['id'] == aid))
+        other = sum(float(a['current_amount']) for p in PIGGIES if p['id'] != pid for a in p['attributes']['accounts'] if a['account_id'] == aid)
+        if amt > bal - other + 0.004: errs['accounts.%d.current_amount' % k] = ['This amount cannot be added to the piggy bank.']
+    if errs: raise Invalid(errs)
+    g = lambda k, d: body.get(k, at.get(k, d))
+    row = piggy_json(pid or str(max([int(p['id']) for p in PIGGIES] + [0]) + 1), g('name', ''), float(g('target_amount', 0)), links, g('target_date', None) or None, g('object_group_title', ''))
+    if cur: PIGGIES[PIGGIES.index(cur)] = row
+    else: PIGGIES.append(row)
+    return {'data': row}
 
 # Bills: three that the payees above charge every month, and a yearly one with no charges yet (due in 18 days)
 BILLS = [  # id, name, lowest, highest, repeats, first due date, group, payee
@@ -313,6 +337,11 @@ def handle(path, q, method, body=None):
             out.append({'id': bid, 'attributes': {'name': name, 'active': True, 'spent': [{'sum': '-%.2f' % spent, 'currency_code': 'USD'}]}})
         return page(out, q)
     if path == '/budget-limits': return page([{'id': '1', 'attributes': {'budget_id': '1', 'amount': '900'}}, {'id': '2', 'attributes': {'budget_id': '2', 'amount': '200'}}], q)
+    if path == '/piggy-banks' and method == 'POST': return piggy_save('', body)
+    m = re.match(r'/piggy-banks/(\d+)$', path)
+    if m and method == 'PUT': return piggy_save(m.group(1), body)
+    if m and method == 'DELETE': PIGGIES[:] = [p for p in PIGGIES if p['id'] != m.group(1)]; return None
+    if re.match(r'/piggy-banks/(\d+)/events$', path): return page([], q)
     if path == '/piggy-banks': return page(PIGGIES, q)
     if path == '/bills' and method == 'POST':
         bad = bill_check(body)

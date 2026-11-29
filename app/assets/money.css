@@ -389,6 +389,18 @@
   .split .split-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-weight: 600; font-size: var(--fs-sm); }
   .form-err { background: var(--faint); color: var(--spend); border-radius: var(--r-md); padding: 12px 12px; margin-bottom: 16px; font-size: var(--fs-sm); white-space: pre-line; }
   .hint { font-size: var(--fs-xs); color: var(--muted); margin: -8px 0 16px; }
+  /* Piggy banks: the accounts a goal sits on, one row each with the amount held there */
+  .pg-accts { border: 0; padding: 0; margin: 0 0 8px; min-width: 0; }
+  .pg-accts legend { font-size: var(--fs-xs); color: var(--muted); padding: 0; margin-bottom: 4px; }
+  .pg-acct { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 12px; align-items: center; padding: 8px 0; }
+  .pg-acct + .pg-acct { border-top: 1px solid var(--line); }
+  .pg-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--fs-sm); }
+  .pg-name label.check { margin: 0; }
+  .pg-acct > input { margin: 0; width: 100%; }
+  .pg-accts ~ .hint { margin: 0 0 16px; }
+  .pg-accts ~ .hint:empty { display: none; }
+  .pg-accts ~ .hint.ok { color: var(--good); }
+  .pg-one { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 0 16px; font-size: var(--fs-sm); }
   dialog { border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; background: var(--panel); color: var(--text); max-width: 400px; box-shadow: var(--shadow); }
   dialog::backdrop { background: rgba(20, 20, 18, .3); }
   /* Every dialog (a Delete? confirm too) arrives like What's new: a soft rise with the dim fading in behind it */
