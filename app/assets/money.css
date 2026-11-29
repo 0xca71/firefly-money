@@ -1407,15 +1407,17 @@
     .btn:active, .round:active, .link:active, .list a.row:active, .insight:active, .hm-cell:active, .tabbar :is(a, button.more):active, .pal-item:active, .wctl button:active { opacity: .45; transform: none; transition: none; }
     .tbl.feed .inl:active { background: var(--faint); }
   }
-  /* Push / pop page transitions (like navigating in an iOS app) */
-  html[data-vtdir="push"]::view-transition-old(page) { animation: vtPushOut .4s cubic-bezier(.2,.9,.25,1) both; }
-  html[data-vtdir="push"]::view-transition-new(page) { animation: vtPushIn .4s cubic-bezier(.2,.9,.25,1) both; }
-  html[data-vtdir="pop"]::view-transition-old(page) { animation: vtPopOut .34s cubic-bezier(.3,.8,.3,1) both; z-index: 2; }
-  html[data-vtdir="pop"]::view-transition-new(page) { animation: vtPopIn .34s cubic-bezier(.3,.8,.3,1) both; }
-  @keyframes vtPushIn { from { transform: translateX(100%); } }
-  @keyframes vtPushOut { to { transform: translateX(-28%); opacity: .6; } }
-  @keyframes vtPopIn { from { transform: translateX(-28%); opacity: .6; } }
-  @keyframes vtPopOut { to { transform: translateX(100%); } }
+  /* Push / pop page transitions. The page is a transparent picture, so two pages that overlap while they slide show through each other
+     (the list's text over the new page's cards). Instead the old page slips a little to the side and is gone before the new one, which
+     comes the other way from a short distance, so only one page is ever readable at a time. */
+  html[data-vtdir="push"]::view-transition-old(page) { animation: vtPushOut .16s cubic-bezier(.4,0,1,1) both; }
+  html[data-vtdir="push"]::view-transition-new(page) { animation: vtPushIn .34s cubic-bezier(.2,.8,.2,1) .1s both; }
+  html[data-vtdir="pop"]::view-transition-old(page) { animation: vtPopOut .16s cubic-bezier(.4,0,1,1) both; z-index: 2; }
+  html[data-vtdir="pop"]::view-transition-new(page) { animation: vtPopIn .34s cubic-bezier(.2,.8,.2,1) .1s both; }
+  @keyframes vtPushIn { from { transform: translateX(32px); opacity: 0; } }
+  @keyframes vtPushOut { to { transform: translateX(-20px); opacity: 0; } }
+  @keyframes vtPopIn { from { transform: translateX(-20px); opacity: 0; } }
+  @keyframes vtPopOut { to { transform: translateX(32px); opacity: 0; } }
   /* ---------- View Transitions ---------- */
   ::view-transition-group(*) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
   html.vt-page #view { view-transition-name: page; }

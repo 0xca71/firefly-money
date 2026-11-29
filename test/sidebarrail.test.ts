@@ -48,4 +48,9 @@ describe('Collapsed sidebar rail', () => {
     expect(dock).toContain(".foot .toggles :is(button, a)'");
   });
 
+  it('page push/pop never shows two pages through each other: the old one is gone before the new one comes in', () => {
+    expect(css).toContain('@keyframes vtPushOut { to { transform: translateX(-20px); opacity: 0; } }');
+    expect(css).toContain('@keyframes vtPushIn { from { transform: translateX(32px); opacity: 0; } }');
+    expect(css).not.toContain('translateX(-28%)');
+  });
 });
