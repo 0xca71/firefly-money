@@ -3011,7 +3011,7 @@ html[data-theme="dark"] { --e1: var(--rim), var(--lift); --e2: 0 1px 0 rgba(0,0,
 .back:hover { text-decoration: underline; }
 @media (max-width: 600px) {
   .drawer header .round { width: 44px; height: 44px; }
-  .tabs a { min-height: 44px; display: inline-flex; align-items: center; }
+  .tabs a { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 }
 
 /* ---------- Uniformity pass: one inset per container type ----------
