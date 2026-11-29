@@ -48,6 +48,11 @@ export function createMockApi(now = new Date()) {
   acc(3, 'Rewards Card', 'asset', 0, 'ccAsset', { monthly_payment_date: '2026-01-03' });
   acc(4, 'Cashback Card', 'asset', 0, 'ccAsset', { monthly_payment_date: '2026-01-31' });
   acc(5, 'Car loan', 'liability', 0, null, { liability_type: 'loan', current_debt: '0', interest: '5.9', interest_period: 'yearly' });
+  // Loans in progress, so the Loan planner has something to plan: three with a monthly payment, and one with none (it can take the payments the others free up)
+  acc(10, 'Phone plan', 'liability', -600, null, { liability_type: 'debt', current_debt: '600', interest: '0', interest_period: 'yearly', notes: 'Monthly payment: 100' });
+  acc(11, 'Cousin Sam', 'liability', -2400, null, { liability_type: 'loan', current_debt: '2400', interest: '0', interest_period: 'yearly', notes: 'Monthly payment: 400' });
+  acc(12, 'Bike loan', 'liability', -1500, null, { liability_type: 'loan', current_debt: '1500', interest: '6', interest_period: 'yearly', notes: 'Monthly payment: 150' });
+  acc(13, 'Uncle Ray', 'liability', -6000, null, { liability_type: 'debt', current_debt: '6000', interest: '0', interest_period: 'yearly' });
   acc(6, 'Acme Corp', 'revenue');
   acc(7, 'Emergency Fund', 'asset', 0, 'savingAsset'); acc(8, 'Brokerage', 'asset', 0, 'savingAsset');   // saved into, and invested, over the later years
   acc(9, 'Travel Card', 'asset', 0, 'ccAsset', { monthly_payment_date: '2026-01-20' });   // a third card, opened a few years ago

@@ -2970,7 +2970,7 @@
   "Open in Maps ↗": "Abrir en Mapas ↗",
   "Checked every purchase: none names a store without a place.": "Se han revisado todas las compras: ninguna menciona un comercio sin ubicación.",
   "None yet.": "Todavía no hay ninguno.",
-  "Changing a “Pay / month” amount saves it as that loan’s monthly payment in Firefly. Loans without one use what you actually paid recently. Strategy and extra amount are only a what-if and aren’t saved.": "Al cambiar el importe de «Pago mensual», se guarda como cuota mensual del préstamo en Firefly. Los préstamos sin cuota usan los pagos que has realizado recientemente. La estrategia y el importe adicional son solo una simulación y no se guardan.",
+  "Changing a “Pay / month” amount saves it as that loan’s monthly payment in Firefly. Loans without one use what you actually paid recently. Strategy, chosen loan and extra amount are only a what-if and aren’t saved.": "Al cambiar el importe de «Pago mensual», se guarda como cuota mensual del préstamo en Firefly. Los préstamos sin cuota usan los pagos que has realizado recientemente. La estrategia, el préstamo elegido y el importe adicional son solo una simulación y no se guardan.",
   "Go to": "Ir a",
   "A month": "Al mes",
   "A year": "Al año",
@@ -3766,5 +3766,10 @@
   "Enter the lowest and highest amount.": "Escribe el importe mínimo y el máximo.",
   "Amounts must be more than zero.": "Los importes deben ser mayores que cero.",
   "Pick the due date.": "Elige la fecha de vencimiento.",
-  "Skip must be a whole number, 0 or more.": "Omitir debe ser un número entero, 0 o más."
+  "Skip must be a whole number, 0 or more.": "Omitir debe ser un número entero, 0 o más.",
+  "A chosen loan": "Un préstamo concreto",
+  "Every freed payment goes to the loan you pick": "Cada pago liberado va al préstamo que elijas",
+  "Loan to pay with freed payments": "Préstamo que recibe los pagos liberados",
+  "Takes {amount} from {month}": "Recibe {amount} desde {month}",
+  "{amount} from {month}": "{amount} desde {month}"
 }

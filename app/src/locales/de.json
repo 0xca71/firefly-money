@@ -2970,7 +2970,7 @@
   "Open in Maps ↗": "In Karten öffnen ↗",
   "Checked every purchase: none names a store without a place.": "Jeden Einkauf geprüft: keiner nennt ein Geschäft ohne Ort.",
   "None yet.": "Noch keine.",
-  "Changing a “Pay / month” amount saves it as that loan’s monthly payment in Firefly. Loans without one use what you actually paid recently. Strategy and extra amount are only a what-if and aren’t saved.": "Wenn du einen Betrag unter „Zahlung / Monat“ änderst, wird er in Firefly als monatliche Zahlung dieses Kredits gespeichert. Kredite ohne Betrag nutzen, was du zuletzt tatsächlich bezahlt hast. Strategie und Zusatzbetrag sind nur ein Gedankenspiel und werden nicht gespeichert.",
+  "Changing a “Pay / month” amount saves it as that loan’s monthly payment in Firefly. Loans without one use what you actually paid recently. Strategy, chosen loan and extra amount are only a what-if and aren’t saved.": "Wenn du einen Betrag unter „Zahlung / Monat“ änderst, wird er in Firefly als monatliche Zahlung dieses Kredits gespeichert. Kredite ohne Betrag nutzen, was du zuletzt tatsächlich bezahlt hast. Strategie, gewählter Kredit und Zusatzbetrag sind nur ein Gedankenspiel und werden nicht gespeichert.",
   "Go to": "Gehe zu",
   "A month": "Ein Monat",
   "A year": "Ein Jahr",
@@ -3766,5 +3766,10 @@
   "Enter the lowest and highest amount.": "Gib den niedrigsten und den höchsten Betrag ein.",
   "Amounts must be more than zero.": "Die Beträge müssen größer als null sein.",
   "Pick the due date.": "Wähle das Fälligkeitsdatum.",
-  "Skip must be a whole number, 0 or more.": "Überspringen muss eine ganze Zahl ab 0 sein."
+  "Skip must be a whole number, 0 or more.": "Überspringen muss eine ganze Zahl ab 0 sein.",
+  "A chosen loan": "Ein bestimmter Kredit",
+  "Every freed payment goes to the loan you pick": "Jede frei gewordene Rate geht auf den gewählten Kredit",
+  "Loan to pay with freed payments": "Kredit, der die frei gewordenen Raten erhält",
+  "Takes {amount} from {month}": "Erhält {amount} ab {month}",
+  "{amount} from {month}": "{amount} ab {month}"
 }
