@@ -1,0 +1,77 @@
+name: Bug report
+description: Something looks or works wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Describe the problem. Add a screenshot or screen recording below.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: Screen / page
+      placeholder: Bills, Accounts, Overview, Add transaction dialog...
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and screen width
+      description: Browser window width in px, or phone/tablet model.
+      placeholder: iPhone 15 (393px) / desktop 1280px
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS
+      placeholder: Safari 18 on iOS 18 / Chrome 130 on Windows 11
+    validations:
+      required: true
+  - type: dropdown
+    id: theme
+    attributes:
+      label: Theme
+      options: [Light, Dark, Glass, Frosted]
+    validations:
+      required: true
+  - type: input
+    id: currency
+    attributes:
+      label: Currency and language
+      description: Required for amount or formatting issues.
+      placeholder: INR, English
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots / recording
+      description: Drag and drop images or video here.
+    validations:
+      required: true
