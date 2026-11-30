@@ -40,7 +40,7 @@ function flow1(b: HTMLElement) {
   b.classList.add('on'); b.style.setProperty('--fc', String(n));
   // Measure each card at the width it will have: one column, or all of them for a `full` one
   kids.forEach(k => { k.style.gridColumn = k.classList.contains('full') ? '1 / -1' : ''; k.style.gridRow = ''; });
-  const hs = kids.map(k => { const m = getComputedStyle(k); return { h: k.getBoundingClientRect().height + (parseFloat(m.marginTop) || 0) + (parseFloat(m.marginBottom) || 0), full: k.classList.contains('full') }; });
+  const hs = kids.map(k => { const m = getComputedStyle(k); return { h: Math.max(k.getBoundingClientRect().height, k.scrollHeight) + (parseFloat(m.marginTop) || 0) + (parseFloat(m.marginBottom) || 0), full: k.classList.contains('full') }; });
   flowPlace(hs, n, gap).forEach((p, i) => {
     const k = kids[i];
     k.style.gridColumn = p.c < 0 ? '1 / -1' : String(p.c + 1);
