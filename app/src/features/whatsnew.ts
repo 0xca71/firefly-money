@@ -26,6 +26,11 @@ const ICONS: Record<string, Html> = {
 };
 type Notes = { lead: string, items: [string, string, string][] };
 const NOTES: Record<string, Notes> = {
+  '2.8.1': { lead: 'Cleaner money amounts, a smarter spending map, and layout fixes on phones.', items: [
+    ['globe', 'Spending map', 'Pins group by place with real counts and cluster when zoomed out. The card stack has more breathing room.'],
+    ['sliders', 'Money formatting', 'Amounts use each currency\'s own decimals, so yen and other zero-decimal currencies no longer show .00.'],
+    ['glass', 'Phone polish', 'The What\'s new sheet, More search field, exchange rates footer and tab pills now sit correctly inside the phone frame.'],
+  ] },
   '2.8.0': { lead: 'A simpler sidebar, a smoother Bills page, more flexible loans and piggy banks, and calmer motion.', items: [
     ['list', 'Simpler sidebar', '21 items folded into 10 plus Settings, with related pages as tabs. Every icon has its own hover motion.'],
     ['bento', 'One page head', 'The same title, subtitle and tab strip on every page, kept in place while pages load. On phones the title slims down as you scroll.'],
