@@ -236,7 +236,7 @@ export function emptyState(kind: keyof typeof EMPTY_ICONS | string, title: strin
   const d = EMPTY_ICONS[kind] || EMPTY_ICONS.list;
   return html`<div class="empty-state"><div class="es-ic" aria-hidden="true">${raw(`<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`)}</div><h2>${title}</h2><p>${text}</p>${actions ? html`<div class="es-act">${actions}</div>` : ''}</div>`;
 }
-export const opt = (v: string | number, label: string | number, sel: unknown) => html`<option value="${v}"${String(v) === String(sel) ? ' selected' : ''}>${label}</option>`;
+export const opt = (v: string | number, label: string | number, sel: unknown, content?: 'user-content') => html`<option value="${v}"${String(v) === String(sel) ? ' selected' : ''}${content ? ' data-user-content' : ''}>${label}</option>`;
 
 // The methods markup handlers call (see events.ts), added to App and to its type
 const methods = {

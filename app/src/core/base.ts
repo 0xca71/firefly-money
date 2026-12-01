@@ -2,7 +2,7 @@ import type { Html } from './html';
 import type { Group, TxMeta } from './feed';
 import type { Lists } from './lists';
 import { decimalsOf, inPrimary } from './fx';
-import { langPref } from './spanish';
+import { langPref } from './language';
 
 /* ================= Settings ================= */
 export const PAGE_SIZE = 50;
@@ -99,7 +99,7 @@ export const spentSum = (b: ApiData): number => Math.abs((((b && b.attributes) |
 export const sumDiff = (r: ApiData): number => arr(r).reduce((s, x) => s + absDiff(x), 0);
 /* ---------- Regional formats ----------
    Every amount and date goes through these, in the locale picked in Settings → Appearance → Number & date format
-   ("Automatic" follows the browser). Interface text stays English; only how numbers and dates are written changes. */
+   independently of the Simplified Chinese interface language. */
 export const LOCALE_KEY = 'money.locale';
 let locCache: [string, string] | null = null;
 // Read on every format call (a setting synced from another device can change it), so the parsed value is kept
@@ -111,7 +111,8 @@ export function locale() {
   let pick = '';
   try { pick = raw ? String(JSON.parse(raw) || '') : ''; } catch (e) { /* not JSON */ }
   // With Spanish or German picked and no format chosen, dates and months follow that language too (es-US keeps $1,234.50 and month/day order)
-  const want = pick || (lang !== 'en' ? (typeof navigator !== 'undefined' && navigator.language.slice(0, 2).toLowerCase() === lang ? navigator.language : lang === 'es' ? 'es-US' : 'de-DE') : (typeof navigator !== 'undefined' && navigator.language) || 'en-US');
+  const browser = (typeof navigator !== 'undefined' && navigator.language) || 'en-US';
+  const want = pick || (lang === 'es' ? (/^es\b/i.test(browser) ? browser : 'es-US') : lang === 'de' ? (/^de\b/i.test(browser) ? browser : 'de-DE') : browser);
   let ok = 'en-US';
   try { ok = Intl.NumberFormat.supportedLocalesOf([want])[0] || 'en-US'; } catch (e) { /* not a locale tag */ }
   locCache = [stamp, ok];

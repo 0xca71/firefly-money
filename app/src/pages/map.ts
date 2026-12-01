@@ -9,6 +9,7 @@ import { VIEWS, route } from '../core/router';
 import { type Place, type Want, away, candidates, learn, learned, osmOn, parseDescriptor, wantedStores } from '../features/stores';
 import type * as Leaflet from 'leaflet';
 import { doneState } from '../core/ui';
+import { t } from '../core/spanish';
 
 /* ================= Map: where the money went =================
    Purchases that have a location (the Apple Pay shortcut sends one, see docs/apple-pay.md) as pins, one per payee
@@ -271,13 +272,14 @@ VIEWS.map = async (r, paint) => {
     for (const ids of clusters) {
       if (ids.length > 1) {
         const at = L.latLngBounds(ids.map(i => [spots[i].lat, spots[i].lng] as [number, number])), n = ids.reduce((a, i) => a + spots[i].groups.length, 0), size = 40;
-        L.marker(at.getCenter(), { title: n + ' purchases at ' + ids.length + ' places', alt: n + ' purchases', icon: L.divIcon({ className: 'map-pin map-cluster', html: String(n), iconSize: [size, size] }) })
+        L.marker(at.getCenter(), { title: t('{count} purchases at {places} places', { count: n, places: ids.length }), alt: t('{count} purchases', { count: n }), icon: L.divIcon({ className: 'map-pin map-cluster', html: String(n), iconSize: [size, size] }) })
           .on('click', () => M.fitBounds(at, { padding: [60, 60], maxZoom: 19 })).addTo(layer);
         continue;
       }
       const i = ids[0], s = spots[i], size = Math.round(24 + 28 * Math.sqrt(s.total / most));
       pins[i] = L.marker([s.lat, s.lng], { title: s.name + ': ' + money(s.total), alt: s.name, icon: L.divIcon({ className: 'map-pin' + (i === shown ? ' on' : ''), html: String(s.groups.length), iconSize: [size, size] }) })
         .on('click', () => showSpot(i)).addTo(layer);
+      pins[i]?.getElement()?.setAttribute('data-user-content', '');
     }
   };
   shown = -1;

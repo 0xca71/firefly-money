@@ -1,5 +1,8 @@
-// The catalog arrives as its own script (locales/es.ts, de.ts) when that language is picked; English never loads it
-const catalog = (): Record<string, string> => (globalThis as unknown as Record<string, Record<string, string> | undefined>)['MONEY_' + langPref().toUpperCase()] || {};
+import { langPref } from './language';
+
+// Each non-English catalog is loaded as its own script by boot.ts or static.ts.
+const catalogs = globalThis as unknown as Record<string, Record<string, string> | undefined>;
+const catalog = () => catalogs['MONEY_' + langPref().toUpperCase()] || {};
 type PhraseTemplate = { re: RegExp, names: string[], translated: string, prefix: string, strong: boolean };
 type PatternIndex<T> = { byPrefix: Map<string, T[]>, withoutPrefix: T[], order: Map<T, number> };
 // A placeholder stands for one piece of text: it never spans a line break or a " · " divider
@@ -83,8 +86,11 @@ function bySegment(key: string): string | undefined {
   });
   return hit ? out.join('') : undefined;
 }
+// These interpolation slots hold names, descriptions or errors from outside the UI.
+const DATA_SLOTS = /^(?:name|names|account|payee|merchant|category|budget|bill|tag|description|filename|store|error)$/;
 const translation = (key: string, piece = false): string | undefined => {
-  const exact = catalog()[key];
+  const table = catalog();
+  const exact = Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
   if (exact != null) return exact;
   // t() and interpolated templates can already contain Spanish when the DOM observer sees them.
   // Don't feed that output back through a loose source pattern (e.g. "{amount} total" → "{amount} en total").
@@ -101,7 +107,7 @@ const translation = (key: string, piece = false): string | undefined => {
     });
     if (!consistent) return undefined;
     // The pieces plugged in can be UI text too ("Fetching transactions (page 2 of 3)", "3 days"): translate them as well
-    return phrase.translated.replace(PLACEHOLDER, (token, name: string) => { const v = values[name]; return v == null ? token : (/\p{L}{2}/u.test(v) ? translation(v, true) : undefined) ?? v; });
+    return phrase.translated.replace(PLACEHOLDER, (token, name: string) => { const v = values[name]; return v == null ? token : (!DATA_SLOTS.test(name) && /\p{L}{2}/u.test(v) ? translation(v, true) : undefined) ?? v; });
   };
   // Phrases with plenty of fixed text first, then splitting at " · " and line breaks, and only then the loose ones
   // ("{count} of {total}") that would otherwise swallow a whole sentence
@@ -114,49 +120,41 @@ const translation = (key: string, piece = false): string | undefined => {
 export const t = (key: string, values: Record<string, string | number> = {}) =>
   ((langPref() !== 'en' ? translation(key) : undefined) ?? key).replace(PLACEHOLDER, (match, name: string) => String(values[name] ?? match));
 
-const ATTRS = ['placeholder', 'title', 'aria-label', 'data-tip'];
+const ATTRS = ['placeholder', 'title', 'aria-label', 'alt', 'data-tip', 'label'];
+const USER_CONTENT = '[data-user-content],script,style,code,textarea,datalist';
+const DATA_TEXT = '.nm,.name,.acct,.desc,.payee,.merchant,.cat,.tag';
+function translateAttr(el: Element, name: string) {
+  if (el.closest(USER_CONTENT) || el.matches(DATA_TEXT)) return;
+  const value = el.getAttribute(name), done = value ? translation(value) : undefined;
+  if (done && done !== value) el.setAttribute(name, done);
+}
 function translate(root: ParentNode) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let node: Node | null;
   while ((node = walker.nextNode())) {
     translateText(node);
   }
-  if (root instanceof Element) {
-    for (const attr of ATTRS) {
-      const value = root.getAttribute(attr);
-      if (value && translation(value) && translation(value) !== value) root.setAttribute(attr, translation(value)!);
-    }
-  }
-  root.querySelectorAll?.('*').forEach(el => {
-    for (const attr of ATTRS) {
-      const value = el.getAttribute(attr);
-      if (value && translation(value) && translation(value) !== value) el.setAttribute(attr, translation(value)!);
-    }
+  if (root instanceof Element) for (const attr of ATTRS) translateAttr(root, attr);
+  root.querySelectorAll?.('[placeholder],[title],[aria-label],[alt],[data-tip],[label]').forEach(el => {
+    for (const attr of ATTRS) translateAttr(el, attr);
   });
 }
 function translateText(node: Node) {
   const owner = node.parentElement;
-  if (owner?.closest('.nm,.name,.acct,.desc,.payee,.merchant,.cat,.tag,[data-user-content]')) return;
+  if (owner?.closest(`${USER_CONTENT},${DATA_TEXT}`)) return;
   const value = node.nodeValue || '', trimmed = value.trim(), translated = translation(trimmed);
   if (translated && translated !== trimmed) node.nodeValue = value.slice(0, value.indexOf(trimmed)) + translated + value.slice(value.indexOf(trimmed) + trimmed.length);
 }
 
-/* The interface is English unless another language is picked in Settings → Appearance → Language (stored as money.lang).
-   It is applied by translating the rendered DOM against that language's catalog (es.json, de.json), so English stays the source text. */
-export const LANG_KEY = 'money.lang';
-export const LANGS: [string, string][] = [['en', 'English'], ['es', 'Español'], ['de', 'Deutsch']];
-export function langPref(): string {
-  try { const raw = localStorage.getItem(LANG_KEY); const v = raw && JSON.parse(raw); return LANGS.some(([code]) => code === v) ? v : 'en'; } catch (e) { return 'en'; }
-}
 let observer: MutationObserver | null = null;
 export function startSpanish() {
-  if (observer || langPref() === 'en') return;
-  document.documentElement.lang = langPref();
+  const lang = langPref();
+  if (observer || lang === 'en' || !catalogs['MONEY_' + lang.toUpperCase()]) return;
+  document.documentElement.lang = lang;
   translate(document);
   observer = new MutationObserver(records => records.forEach(record => {
     if (record.type === 'attributes') {
-      const el = record.target as Element, name = record.attributeName!, value = el.getAttribute(name), done = value ? translation(value) : undefined;
-      if (done && done !== value) el.setAttribute(name, done);
+      translateAttr(record.target as Element, record.attributeName!);
       return;
     }
     if (record.type === 'characterData') translateText(record.target);

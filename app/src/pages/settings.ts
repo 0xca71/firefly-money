@@ -2,7 +2,7 @@ import { html, htmlList, raw } from '../core/html';
 import { AuthError, CACHE, PAGES, api, clearCache, getAll, type ApiError } from '../core/api';
 import { withAuth } from '../core/auth';
 import { App, cycleDay, el, fmtD, fmtDate, isoDate, money, monthRange, nowMonth, num, S, todayIso, weekStart } from '../core/base';
-import { confirmBox, head, opt, toast } from '../core/dom';
+import { confirmBox, drawerDirty, head, opt, toast } from '../core/dom';
 import { LS, budgetAlert, saveBlob } from '../core/helpers';
 import { skipOneOffs } from '../features/refunds';
 import { buzz, hapticsOn } from '../core/haptics';
@@ -13,7 +13,8 @@ import { applyCustom, currentTheme, type Custom, isHex, KEY, lum, PHOTO_KEY, rea
 import { type Account, invalidate, isAsset, isLiab, lists, ordinal } from '../core/lists';
 import { VIEWS, route } from '../core/router';
 import { fxStatus } from '../core/fx';
-import { LANGS, langPref, t as tr } from '../core/spanish';
+import { LANGS, langPref } from '../core/language';
+import { t as tr } from '../core/spanish';
 import { habitsOn } from '../features/habits';
 import { scorecardOn, scorecardPageOn } from './scorecard';
 import { rateText } from '../features/fxnote';
@@ -61,7 +62,7 @@ VIEWS.settings = async (r, paint) => {
   const look = group('look', 'Appearance', html`
     ${html`<div class="tp-wrap"><div class="tp-title">Theme</div>${themeButtons()}</div>`}
     ${more('theme-custom', 'Customize colors', html`<span class="tc-name">${themeName()}</span>`, html`<div class="theme-custom">${customizer()}</div>`)}
-    ${row('Language', 'Interface language. Amounts and dates follow the format below.', html`<select aria-label="Language" data-onchange="App.setLang(this.value)">${htmlList(LANGS.map(([v, n]) => opt(v, n, langPref())))}</select>`)}
+    ${row('Language', 'Interface language. Amounts and dates follow the format below.', html`<select aria-label="Language" data-onchange="App.setLang(this)">${htmlList(LANGS.map(([v, n]) => opt(v, n, langPref(), 'user-content')))}</select>`)}
     ${row('Number & date format', localeSample(), html`<select aria-label="Number and date format" data-onchange="App.setLocale(this.value)">${htmlList(localeOptions())}</select>`)}
     ${row('Hide amounts', 'Blur every amount. Press P to switch.', html`<input ${SWITCH} aria-label="Hide amounts" data-pref="privacy"${privacy ? ' checked' : ''} data-onchange="App.togglePrivacy()">`)}
     ${row('Hide when I leave the app', 'Blur amounts as the app goes to the background, so the app switcher doesn’t show them', html`<input ${SWITCH} aria-label="Hide amounts when the app is in the background"${LS.get('privacyBg', false) ? ' checked' : ''} data-onchange="App.togglePrivacyBg(this.checked)">`)}
@@ -76,9 +77,9 @@ VIEWS.settings = async (r, paint) => {
     ${row('Hours of work', 'Under each purchase, the hours you worked to pay for it', html`<input ${SWITCH} aria-label="Hours of work"${lensOn() ? ' checked' : ''} data-onchange="App.toggleWorkLens(this.checked)">`)}
     ${lensOn() ? html`${row('Hours a week', 'How long you work', html`<input type="number" inputmode="decimal" min="1" max="168" step="0.5" class="set-num" aria-label="Hours a week" value="${workHours()}" data-onchange="App.setWorkHours(this.value)">`)}
     ${row('Hourly take-home', +LS.get('workRate', 0) > 0 ? 'Yours. Clear it to work it out from your income.' : hourlyRate() ? 'Worked out from what came in over the last six months: ' + money(hourlyRate()) + ' an hour' : 'Working it out from your income…', html`<input type="number" inputmode="decimal" min="0" step="0.01" class="set-num" aria-label="Hourly take-home" placeholder="${hourlyRate() ? hourlyRate().toFixed(2) : 'Auto'}" value="${+LS.get('workRate', 0) > 0 ? String(LS.get('workRate', 0)) : ''}" data-onchange="App.setWorkRate(this.value)">`)}
-    ${workSources().length ? more('workinc', 'Income counted', workSources().length - workSkip().filter(n => workSources().includes(n)).length + ' of ' + workSources().length, html`<p class="sub-s">Untick what isn’t pay, like tax refunds. Counted by who paid it, over the last six months.</p>${workSources().map((n, i) => html`<label class="set-row"><span class="set-label">${n}</span><input ${SWITCH} aria-label="${n}"${workSkip().includes(n) ? '' : ' checked'} data-onchange="App.toggleWorkSource(${i}, this.checked)"></label>`)}`) : ''}` : ''}
+    ${workSources().length ? more('workinc', 'Income counted', workSources().length - workSkip().filter(n => workSources().includes(n)).length + ' of ' + workSources().length, html`<p class="sub-s">Untick what isn’t pay, like tax refunds. Counted by who paid it, over the last six months.</p>${workSources().map((n, i) => html`<label class="set-row" data-user-content><span class="set-label">${n}</span><input ${SWITCH} aria-label="${n}"${workSkip().includes(n) ? '' : ' checked'} data-onchange="App.toggleWorkSource(${i}, this.checked)"></label>`)}`) : ''}` : ''}
     ${more('logos', 'About logos', '', html`<p class="sub-s">Your Money server fetches each logo from DuckDuckGo’s icon service by the payee’s website (guessed from its name; change it in the account’s settings) and keeps it, so your browser never contacts another site.</p>`)}`,
-    'Theme, hide amounts, compact view, haptics are saved on this device only. Number & date format, hours of work and your colors for each theme sync like your other settings.');
+    'Theme, interface language, hide amounts, compact view and haptics are saved on this device only. Number & date format, hours of work and your colors for each theme sync like your other settings.');
 
   const syncOff = !!LS.get('syncOff', false), syncAt = LS.get('syncAt', 0);
   const syncStatus = syncOff ? 'Off: this device keeps its own settings.' : S.syncError ? html`<span class="up">Couldn’t sync: ${S.syncError}</span>`
@@ -91,11 +92,11 @@ VIEWS.settings = async (r, paint) => {
     'Your Overview layout, month start, drafts, saved reports, dismissed insights, forecast, loan plan and subscription choices and theme colors are kept in Firefly III, so they follow you to every device.');
 
   const showAll = r.q.rates === 'all', fxs = fxStatus();
-  const rateBody = html`${rates && rates.length ? html`<div class="list">${htmlList(rates.slice(0, showAll ? 500 : 6).map(x => { const a = x.attributes; return html`<div class="row"><span class="name">1 ${a.from_currency_code || a.from} = ${num(a.rate)} ${a.to_currency_code || a.to} <span class="sub-s">${tr('on {date}', { date: fmtDate(a.date) })}</span></span><button class="link" data-onclick="App.deleteRate('${x.id}')">Remove</button></div>`; }))}</div>${rates.length > 6 ? html`<p style="margin:12px 0 0"><a class="link" href="#/settings?s=currencies${showAll ? '' : '&rates=all'}">${showAll ? 'Show fewer' : 'Show all ' + rates.length + ' rates'}</a></p>` : ''}` : html`<p class="sub-s" style="margin:0">Used to convert foreign amounts in reports. No rates yet.</p>`}<form style="margin-top:16px" data-onsubmit="event.preventDefault();App.addRate(this)"><div class="grid2"><label>From<select name="f">${htmlList(enabled.map(c => opt(c.code, c.code, S.currency)))}</select></label><label>To<select name="t">${htmlList(enabled.map(c => opt(c.code, c.code, (enabled.find(x => x.code !== S.currency) || {}).code)))}</select></label><label>Rate<input type="number" step="any" min="0" name="r" required></label><label>Date<input type="date" name="d" value="${todayIso()}" required></label></div><button class="btn small">Add rate</button></form>`;
+  const rateBody = html`${rates && rates.length ? html`<div class="list">${htmlList(rates.slice(0, showAll ? 500 : 6).map(x => { const a = x.attributes; return html`<div class="row"><span class="name">1 ${a.from_currency_code || a.from} = ${num(a.rate)} ${a.to_currency_code || a.to} <span class="sub-s">${tr('on {date}', { date: fmtDate(a.date) })}</span></span><button class="link" data-onclick="App.deleteRate('${x.id}')">Remove</button></div>`; }))}</div>${rates.length > 6 ? html`<p style="margin:12px 0 0"><a class="link" href="#/settings?s=currencies${showAll ? '' : '&rates=all'}">${showAll ? 'Show fewer' : 'Show all ' + rates.length + ' rates'}</a></p>` : ''}` : html`<p class="sub-s" style="margin:0">Used to convert foreign amounts in reports. No rates yet.</p>`}<form style="margin-top:16px" data-onsubmit="event.preventDefault();App.addRate(this)"><div class="grid2"><label>From<select name="f">${htmlList(enabled.map(c => opt(c.code, c.code, S.currency, 'user-content')))}</select></label><label>To<select name="t">${htmlList(enabled.map(c => opt(c.code, c.code, (enabled.find(x => x.code !== S.currency) || {}).code, 'user-content')))}</select></label><label>Rate<input type="number" step="any" min="0" name="r" required></label><label>Date<input type="date" name="d" value="${todayIso()}" required></label></div><button class="btn small">Add rate</button></form>`;
   const cur = group('currencies', 'Currencies', html`
     ${htmlList(enabled.map(c => row(html`${c.code} · ${c.name}${c.code === S.currency ? html` <span class="chip good">Main</span>` : ''}`, '',
       c.code !== S.currency ? html`<button class="link" data-onclick="App.currency('${c.code}','primary')">Make main</button><button class="link" data-onclick="App.currency('${c.code}','disable')">Disable</button>` : '')))}
-    ${disabled.length ? more('cur-add', 'Enable another currency', '', html`<form class="set-inline" data-onsubmit="event.preventDefault();App.currency(this.c.value,'enable')"><select name="c" aria-label="Currency">${htmlList(disabled.map(c => opt(c.code, c.code + ' · ' + c.name, '')))}</select><button class="btn small">Enable</button></form>`) : ''}
+    ${disabled.length ? more('cur-add', 'Enable another currency', '', html`<form class="set-inline" data-onsubmit="event.preventDefault();App.currency(this.c.value,'enable')"><select name="c" aria-label="Currency">${htmlList(disabled.map(c => opt(c.code, c.code + ' · ' + c.name, '', 'user-content')))}</select><button class="btn small">Enable</button></form>`) : ''}
     ${row('Convert foreign currencies in totals', fxs.foreign.length ? 'Net worth and every other total add accounts in ' + fxs.foreign.join(', ') + ' at today’s rate. Off: they are left out of totals.' : 'Used when an account is in another currency. None is right now.', html`<input ${SWITCH} aria-label="Convert foreign currencies in totals"${fxs.on ? ' checked' : ''} data-onchange="App.fxToggle(this.checked)">`)}
     ${row('Today’s rates', fxs.rows.length ? html`${htmlList(fxs.rows.map(x => html`<span class="fx-rate${x.old ? ' up' : ''}">${rateText(x.code, x.rate)} · ${x.old ? 'last fetched ' : ''}${fmtD(new Date(x.at), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>`))}${fxs.missing.length ? html`<span class="fx-rate up">No rate for ${fxs.missing.join(', ')}</span>` : ''}` : fxs.missing.length ? html`<span class="up">No rate for ${fxs.missing.join(', ')}</span>` : 'Fetched once an hour, only for the currencies your accounts use.', html`<button class="btn small" type="button" data-onclick="App.fxRefresh(this)">Refresh rates</button>`)}
     ${rates === null ? '' : more('rates', 'Rates saved in Firefly III', rates.length || '', rateBody, showAll)}`,
@@ -412,7 +413,7 @@ function cardsHtml(cards: Cards | null, accounts: Account[]) {
   if (!cards) return '';
   cardState = cards;
   cardNames = Object.keys(cards.cards).concat(cards.unmatched.filter(u => !Object.keys(cards.cards).some(k => sameCard(k, u))));
-  const options = (sel: string, none: string) => html`${opt('', none, sel)}${htmlList(accounts.map(a => opt(a.id, a.name, sel)))}`;
+  const options = (sel: string, none: string) => html`${opt('', none, sel)}${htmlList(accounts.map(a => opt(a.id, a.name, sel, 'user-content')))}`;
   const needs = cardNames.filter(n => !cards.cards[n]).length;
   return more('cards', 'Cards', needs ? html`<span class="chip warn">${needs} need${needs === 1 ? 's' : ''} an account</span>` : cardNames.length || '', html`<p class="sub-s" style="margin:0 0 8px">Money finds the account by the card’s name in Wallet. When the names differ, pick the account here. Cards Money couldn’t place show up here after their first payment.</p>${cardNames.length ? html`<div class="list">${htmlList(cardNames.map((n, i) => { const id = cards.cards[n] || ''; return html`<div class="row" style="flex-wrap:wrap;gap:8px"><span class="name" style="min-width:0">${n}${id ? '' : html` <span class="chip warn">Needs an account</span>`}</span><span style="display:flex;gap:8px;align-items:center;min-width:0;flex:1 1 200px"><select aria-label="Account for this card" data-onchange="App.setCardAccount(${i}, this.value)" style="flex:1;min-width:0">${options(id, 'Pick an account')}</select><button class="link" type="button" data-onclick="App.removeCard(${i})">Remove</button></span></div>`; }))}</div>` : ''}<form style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap" data-onsubmit="event.preventDefault();App.addCard(this)"><input name="n" type="text" placeholder="Card name in Wallet" aria-label="Card name in Wallet" style="flex:1;min-width:140px"><select name="a" aria-label="Account" style="flex:1;min-width:140px">${options('', 'Pick an account')}</select><button class="btn small">Add</button></form>`, needs > 0);
 }
@@ -465,17 +466,27 @@ function toggleWorkLens(on: boolean) { LS.set('workLens', !!on); PAGES.clear(); 
 /* ---------- Number & date format ----------
    Automatic follows the browser's language; the others are the common ways of writing amounts and dates. */
 const LOCALES = ['en-US', 'en-GB', 'en-CA', 'en-AU', 'en-IN', 'de-DE', 'de-CH', 'fr-FR', 'fr-CA', 'es-ES', 'es-MX', 'it-IT', 'nl-NL', 'pt-PT', 'pt-BR', 'sv-SE', 'da-DK', 'nb-NO', 'fi-FI', 'pl-PL', 'cs-CZ', 'ja-JP', 'zh-CN', 'ko-KR'];
-const langName = (tag: string) => { try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(tag) || tag; } catch (e) { return tag; } };
 function localeOptions() {
   const pick = String(LS.get('locale', '') || '');
   const list = pick && !LOCALES.includes(pick) ? [...LOCALES, pick] : LOCALES;
-  return [opt('', 'Automatic', pick), ...list.map(t => opt(t, langName(t), pick))];
+  const display = new Intl.DisplayNames([langPref()], { type: 'language' });
+  const regionOption = (tag: string) => {
+    let name = tag;
+    try { name = display.of(tag) || tag; } catch { /* saved format is not a valid tag */ }
+    return opt(tag, name, pick, 'user-content');
+  };
+  return [opt('', 'Automatic', pick), ...list.map(regionOption)];
 }
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const localeSample = () => money(1234.56) + ' · ' + fmtDate(todayIso()) + ' · weeks start on ' + DAYS[weekStart()];
 function setLocale(v: string) { LS.set('locale', v); PAGES.clear(); S.pageKey = ''; toast('Amounts and dates now look like ' + money(1234.56) + ' and ' + fmtDate(todayIso())); route({ quiet: true }); }
 // The language is read once at start, so the page reloads to apply it (core/spanish.ts)
-function setLang(v: string) { LS.set('lang', LANGS.some(([code]) => code === v) ? v : 'en'); location.reload(); }
+function setLang(select: HTMLSelectElement) {
+  const current = langPref(), next = select.value;
+  if (current === next || !LANGS.some(([code]) => code === next)) return;
+  if (drawerDirty() && !window.confirm(tr('Language selection requires a reload. Continue?'))) { select.value = current; return; }
+  LS.set('lang', next); location.reload();
+}
 function setWorkHours(v: string) { LS.set('workHours', Math.min(168, Math.max(1, num(v))) || 40); PAGES.clear(); route({ quiet: true }); }
 function toggleWorkSource(i: number, on: boolean) { const n = workSources()[i]; if (n == null) return; const k = workSkip().filter(x => x !== n); setWorkSkip(on ? k : [...k, n]); PAGES.clear(); route({ quiet: true }); }
 function setWorkRate(v: string) { LS.set('workRate', Math.max(0, Math.round(num(v) * 100) / 100)); PAGES.clear(); route({ quiet: true }); }

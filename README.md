@@ -18,7 +18,7 @@ curl -o .env https://raw.githubusercontent.com/muffy0906/firefly-money/main/.env
 docker compose up -d   # then open http://<your-server>:8090
 ```
 
-**Highlights:** many themes, including a live-sky one · English, Spanish and German · installable on iPhone and Android · [Apple Pay auto-logging](docs/apple-pay.md) · plain-words quick add · forecast and what-ifs · monthly recap and Year in Money · no database, no AI, no cloud. It doesn't change or replace Firefly; stop using it any time.
+**Highlights:** many themes, including a live-sky one · English, Spanish, German and Simplified Chinese · installable on iPhone and Android · [Apple Pay auto-logging](docs/apple-pay.md) · plain-words quick add · forecast and what-ifs · monthly recap and Year in Money · no database, no AI, no cloud. It doesn't change or replace Firefly; stop using it any time.
 
 It's a small static web app (TypeScript bundled into one script) served by an nginx container, with no server code of its own.
 
@@ -64,7 +64,7 @@ Firefly III is a great engine for your finances. Money is a faster, friendlier w
 - **Overview:** net worth, spending by category against last month, budgets, balances with 30-day sparklines, loans, upcoming bills, top payees, income sources, savings goals, cash flow, a daily-spending calendar and a money-flow chart.
 - **Money scorecard and Habits:** a personality card and six rating cards for how you handle money, plus a Habits page. Add them from Customize; the scorecard can be shared as an image.
 - **Activity in 3D:** tap the activity grid to open it in 3D in a slide-in drawer.
-- **Languages:** English by default, plus Spanish and German, picked in Settings → Appearance → Language. Catalogs load only when chosen. Translations are community-contributed (see Contributing).
+- **Languages:** English, Spanish, German and Simplified Chinese, picked in Settings → Appearance → Language. Simplified-Chinese browser preferences default to Chinese if no language was selected. The choice is stored on this device and is independent of explicit number and date settings. Catalogs are loaded on demand.
 - **Insight cards:** short notes like "Dining is 46% above usual", "Groceries budget may run out around the 24th" or "Card payment due in 4 days". They compare this month with the same point in each of the last three months.
 - **Customizable dashboard:** place cards anywhere as freeform tiles that snap to a fine grid (24 columns) and resize them by the corner, make them full width, or hide them. Start from 1 to 4 columns (or Auto), turn the net-worth summary and insight strip on or off. A new Overview starts with six cards (Safe to spend, Needs attention, Where it went, Budgets, Coming up, Cash flow); the rest wait under Customize → Add cards: Net worth, balances, loans, Daily spending, Money flow, Top payees, Income sources, Savings goals, Recent transactions, and the charts **Spending pace** (this month's running total against last month, day by day, and where it's heading), **Savings rate** (the share of each month's income you kept) and **Category trends** (your biggest categories month by month, against their usual). Cards that are off aren't fetched, so a calmer Overview also loads faster. Each card has its own settings (⚙): how many recent transactions, categories or payees to show, whether to list closed accounts, paid-off loans or reached goals, how far ahead to look for bills, and how many months the cash-flow chart covers. The layout and settings are saved in Firefly, so it follows you to every device (see **Sync between devices** below).
 - **Payees and income sources:** the Accounts tabs show how much went to each payee, or came from each income source, in the month picked at the top (or all time), busiest first. Each payee's page sums up its last twelve months: total, per month, typical charge, how often, a bar per month, its categories and the bill it pays.
@@ -251,7 +251,7 @@ The online demo is the same data ported to TypeScript (`app/src/demo/mockapi.ts`
     - `core/`: `base` (state and formatting helpers), `helpers`, `api` (requests, caching, the on-device copy), `feed` (transaction rows), `lists` (accounts, categories, budgets…), `dom` (drawer, toasts, view transitions), `auth` (sign-in/out), `router`, `login` (sign-in screen, themes, startup) and `events` (attaches the markup's `data-on*` handlers).
     - `pages/`: one module per page (overview, transactions, accounts, budgets, rules, forecast, inbox, …).
     - `features/`: things used across pages (transaction form, bulk edit, dashboard, charts, quick add, palette, gestures, the iPhone app shell, …).
-    - `locales/`: Spanish and German translation catalogs, loaded on demand.
+    - `locales/`: Spanish, German and Simplified Chinese translation catalogs, loaded on demand. Keep placeholders intact; mark user text and labels with `data-user-content` so they are not translated.
     - `demo/`: the online demo only (`npm run build:demo`), not part of the app itself.
   - A module only imports from modules listed above it in `main.ts`, so modules run in a fixed order. Code that needs something from further down calls it through `App` instead.
   - Markup is built with the `html` template tag from `core/html.ts`: ``html`<b>${name}</b>` `` escapes `name`, while nested `html` results (and arrays of them, or `htmlList(…)`) go in as markup. Don't join `html` results with `+`, which turns them back into plain text that gets escaped; put them side by side in a template instead. The smoke test turns on a check that reports both mistakes.
@@ -278,6 +278,7 @@ Developed and tested in Chromium-based browsers (Chrome, Edge) on desktop and ph
 - Every total is one figure in your Firefly primary currency. Accounts in another currency are converted at today’s rate (your Money server asks Frankfurter, or open.er-api.com as a fallback; no key, only the currency codes are sent), and each account still shows its own currency with the converted figure beside it. Without a rate the amount is left out of totals and flagged. Switch it off in Settings → Currencies.
 - Your Firefly profile, 2FA, API tokens and user management aren't available through Firefly's API, so change those in Firefly itself.
 - Inline edits and the quick-add box handle single-split transactions. Split transactions open the full editor.
+- A Chinese interface doesn't change the quick-add or Ask grammar. Use English for quick add, and English or Spanish for Ask, or click one of its examples.
 
 ## Disclaimer
 

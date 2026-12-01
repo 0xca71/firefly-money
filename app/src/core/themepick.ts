@@ -26,7 +26,7 @@ export const THEMES = [
 ];
 // The picker: a mode row (Auto, Light, Dark and the glass looks), then an accent row for Light or Dark.
 // Accents are the old pastel and bold themes; they are still stored as the theme key, so saved choices keep working.
-export const MODES: [string, string][] = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark'], ['glass', 'Liquid glass'], ['frosted', 'Frosted glass'], ['spatial', 'Spatial glass'], ['matte', 'Matte glass'], ['polar', 'Polar glass'], ['interstellar', 'Interstellar']];
+export const MODES: [string, string][] = [['auto', 'Auto'], ['light', 'Light mode'], ['dark', 'Dark mode'], ['glass', 'Liquid glass'], ['frosted', 'Frosted glass'], ['spatial', 'Spatial glass'], ['matte', 'Matte glass'], ['polar', 'Polar glass'], ['interstellar', 'Interstellar']];
 export const ACCENTS: Record<string, [string, string][]> = {
   light: [['light', 'Calm'], ['sakura', 'Sakura Milk'], ['mint', 'Mint Cream'], ['lavender', 'Lavender Haze'], ['peach', 'Peach Fizz'], ['sky', 'Sky Powder'], ['butter', 'Butter & Sage'], ['sunrise', 'Sunrise'], ['rose', 'Rosé']],
   dark: [['dark', 'Calm'], ['carbon', 'Carbon neon'], ['midnight', 'Midnight'], ['neon', 'Neon'], ['ocean', 'Ocean'], ['forest', 'Forest'], ['nord', 'Nord']],

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import es from '../app/src/locales/es.json';
 import de from '../app/src/locales/de.json';
+import { langPref } from '../app/src/core/language';
 
 const load = async () => { vi.resetModules(); return import('../app/src/core/spanish'); };
 beforeEach(() => { document.body.innerHTML = '<nav><a id="a">Overview</a></nav><button id="b" title="Add transaction (N)">Cancel</button>'; document.documentElement.lang = 'en'; });
@@ -9,22 +10,22 @@ afterEach(async () => { localStorage.removeItem('money.lang'); (await load()).st
 describe('interface language', () => {
   it('stays English by default and leaves the page alone', async () => {
     const m = await load();
-    expect(m.langPref()).toBe('en');
+    expect(langPref()).toBe('en');
     expect(document.documentElement.lang).toBe('en');
     expect(document.getElementById('a')!.textContent).toBe('Overview');
     expect(m.t('Starting')).toBe('Starting');
     expect(m.t('Showing the latest {count}.', { count: 5 })).toBe('Showing the latest 5.');
   });
-  it('ignores anything but a language in the list', async () => {
+  it('ignores anything but a language in the list', () => {
     localStorage.setItem('money.lang', JSON.stringify('fr'));
-    expect((await load()).langPref()).toBe('en');
+    expect(langPref()).toBe('en');
     localStorage.setItem('money.lang', '{oops');
-    expect((await load()).langPref()).toBe('en');
+    expect(langPref()).toBe('en');
   });
   it('translates the page and what is added later once Spanish is picked', async () => {
     localStorage.setItem('money.lang', JSON.stringify('es'));
     const m = await load();
-    expect(m.langPref()).toBe('es');
+    expect(langPref()).toBe('es');
     expect(document.documentElement.lang).toBe('es');
     expect(document.getElementById('a')!.textContent).toBe(es.Overview);
     expect(document.getElementById('b')!.textContent).toBe(es.Cancel);
@@ -36,7 +37,7 @@ describe('interface language', () => {
   it('translates the page into German once German is picked', async () => {
     localStorage.setItem('money.lang', JSON.stringify('de'));
     const m = await load();
-    expect(m.langPref()).toBe('de');
+    expect(langPref()).toBe('de');
     expect(document.documentElement.lang).toBe('de');
     expect(document.getElementById('a')!.textContent).toBe(de.Overview);
     expect(document.getElementById('b')!.textContent).toBe(de.Cancel);
