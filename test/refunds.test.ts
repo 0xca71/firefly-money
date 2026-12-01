@@ -38,8 +38,8 @@ describe('refund form', () => {
   it('fills an income form from the purchase', () => {
     const f: TxForm = { id: '5', type: 'withdrawal', date: '2026-10-02', title: '', main: '3', src: '3', dst: '', rules: false,
       splits: [{ ...blankSplit(), jid: '77', description: 'Amazon order', amount: '42.10', counter: 'Amazon', category: 'Shopping', budget: '2', tags: 'gift, refund' }] };
-    const r = refundForm(f, '2026-10-20');
-    expect(r).toMatchObject({ id: '', type: 'deposit', date: '2026-10-20', main: '3', refundOf: { jid: '77' } });
+    const r = refundForm(f, { date: '2026-10-20', time: '11:09' });
+    expect(r).toMatchObject({ id: '', type: 'deposit', date: '2026-10-20', time: '11:09', main: '3', refundOf: { jid: '77' } });
     expect(r.splits).toHaveLength(1);
     expect(r.splits[0]).toMatchObject({ description: 'Refund: Amazon order', amount: '42.10', counter: 'Amazon', category: 'Shopping', tags: 'gift, Refund', jid: '' });
   });

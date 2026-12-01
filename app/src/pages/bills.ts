@@ -347,7 +347,7 @@ async function billPay(id: string) {
   const B = String(at.currency_code || ''), lastIn = last ? (String(last.currency_code || '') === B || !B ? num(last.amount) : String(last.foreign_currency_code || '') === B && num(last.foreign_amount) > 0 ? num(last.foreign_amount) : null) : null;
   const amount = fixed || lastIn == null ? (at.amount_avg != null ? num(at.amount_avg) : (num(at.amount_min) + num(at.amount_max)) / 2) : lastIn;
   const own = last && L.own.some(a => String(a.id) === String(last!.source_id)) ? String(last.source_id) : '';
-  newTx({ type: 'withdrawal', description: at.name, amount: String(Math.round(amount * 100) / 100), counter: last && last.destination_name || at.name, bill: id,
+  await newTx({ type: 'withdrawal', description: at.name, amount: String(Math.round(amount * 100) / 100), counter: last && last.destination_name || at.name, bill: id,
     category: last && last.category_name || '', budget: last && last.budget_id ? String(last.budget_id) : '', ...(own ? { account: own } : {}), ...(B ? { fa: String(Math.round(amount * 100) / 100), fc: B } : {}) });
   // Paid from an account in another currency: the bill's amount is the foreign amount and the account's own amount is an estimate at today's rate
   const f = S.form, sc = f && L.byId[f.src] && L.byId[f.src].currency;
@@ -387,7 +387,7 @@ async function cardPay(id: string) {
   // A card in another currency: the form gets what the card is owed in its own currency (exact) and, when it's paid from
   // a main-currency account, today's equivalent as the amount leaving that account, to check against the bank's figure
   const owed = Math.max(0, -(a.nat || a).balance);
-  newTx({ type: 'transfer', description: 'Payment to ' + a.name, amount: a.unconv ? '' : String(Math.round(Math.max(0, -a.balance) * 100) / 100), dest: String(a.id), ...(a.nat ? { fa: String(owed), fc: a.currency } : {}) });
+  await newTx({ type: 'transfer', description: 'Payment to ' + a.name, amount: a.unconv ? '' : String(Math.round(Math.max(0, -a.balance) * 100) / 100), dest: String(a.id), ...(a.nat ? { fa: String(owed), fc: a.currency } : {}) });
 }
 
 // The methods markup handlers call (see events.ts), added to App and to its type

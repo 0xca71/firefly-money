@@ -165,7 +165,7 @@ export function openDrawer(title: string, bodyHtml: Html | string, footHtml?: Ht
   d.setAttribute('aria-label', String(title === 'Loading…' && h ? h.name : title));
   d.classList.add('open'); d.setAttribute('aria-hidden', 'false'); d.inert = false; el('app').inert = true; el('scrim').classList.add('open');      // the page behind can't be tabbed into while the drawer is up
   if (!wasOpen) setTimeout(() => {
-    const f = d.querySelector<HTMLElement>('input:not([type=hidden]):not([type=checkbox]):not([type=date]), select');
+    const f = d.querySelector<HTMLElement>('input:not([type=hidden]):not([type=checkbox]):not([type=date]):not([type=time]), select');
     if (f && innerWidth > 900) { f.focus(); return; }
     // On a phone the keyboard stays down, but focus still moves in so a screen reader lands on the sheet, not the inert page behind it
     const head = d.querySelector<HTMLElement>('header h2, header .dname, header');

@@ -362,6 +362,7 @@ export function createMockApi(now = new Date()) {
       return null;
     }
     if (path === '/about') return { data: { version: '6.2.0' } };
+    if (path === '/configuration/app.timezone') return { data: { value: 'Etc/GMT+5' } };
     if (path === '/accounts') {
       const kind = q.type === 'liabilities' ? 'liability' : q.type, list = !kind || kind === 'all' ? ACC : ACC.filter(a => a.attributes.type === kind);
       return page(q.date ? list.map(a => balanceOn(a, q.date)) : list, q);

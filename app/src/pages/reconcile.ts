@@ -73,7 +73,7 @@ async function recFinish() {
 async function recAdjust() {
   const R = S.rec, d = R.diff; if (!d) return;
   await lists();
-  newTx({ type: d > 0 ? 'deposit' : 'withdrawal', account: R.a.id, amount: String(Math.abs(d)), description: 'Reconciliation adjustment', date: R.end });
+  await newTx({ type: d > 0 ? 'deposit' : 'withdrawal', account: R.a.id, amount: String(Math.abs(d)), description: 'Reconciliation adjustment', date: R.end });
 }
 
 // The methods markup handlers call (see events.ts), added to App and to its type
