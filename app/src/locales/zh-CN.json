@@ -3873,5 +3873,6 @@
   "Select an account": "选择账户",
   "Skip to content": "跳转到正文",
   "Plain words in, an answer from your own data out": "用日常语言提问，答案来自你自己的数据。",
+  "This demo runs entirely in your browser with made-up data. Nothing you do here is sent anywhere.": "此演示完全在你的浏览器中运行，使用虚构数据。你在这里的操作不会发送到任何地方。",
   "{count} purchases at {places} places": "{places} 处地点的 {count} 笔消费"
 }
