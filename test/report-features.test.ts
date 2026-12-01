@@ -46,8 +46,8 @@ describe('duplicate', () => {
   it('copies every split as new, dated as asked', () => {
     const f: TxForm = { id: '12', type: 'withdrawal', date: '2026-09-01', title: 'Costco', main: '1', src: '1', dst: '', rules: false, draft: 'd1',
       splits: [{ ...blankSplit(), jid: '5', description: 'Food', amount: '40', orig: { amount: '40' } }, { ...blankSplit(), jid: '6', description: 'Soap', amount: '9' }] };
-    const c = copyForm(f, '2026-10-22');
-    expect(c).toMatchObject({ id: '', date: '2026-10-22', rules: true, title: 'Costco', draft: undefined });
+    const c = copyForm(f, { date: '2026-10-22', time: '16:45' });
+    expect(c).toMatchObject({ id: '', date: '2026-10-22', time: '16:45', rules: true, title: 'Costco', draft: undefined });
     expect(c.splits.map(s => [s.jid, s.description, s.amount, s.orig])).toEqual([['', 'Food', '40', {}], ['', 'Soap', '9', {}]]);
     expect(f.splits[0].jid).toBe('5');
   });

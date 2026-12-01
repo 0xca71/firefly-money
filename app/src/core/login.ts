@@ -71,8 +71,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && el('drawer
 // The methods markup handlers call (see events.ts), added to App and to its type
 const methods = {
   reload: route,
-  newTx: async () => { await lists(); newTx(); },
-  newTxFor: async (id: string) => { await lists(); newTx({ account: id }); },
+  newTx: async () => { await lists(); await newTx(); },
+  newTxFor: async (id: string) => { await lists(); await newTx({ account: id }); },
   txType: (t: string) => { collectTx(); S.form.type = t; if (t === 'transfer' && !S.form.dst) S.form.src = S.form.main; renderTxForm(); },
   addSplit: () => { collectTx(); S.form.splits.push(blankSplit()); renderTxForm(); setTimeout(() => { const b = el('drawerBody'); b.scrollTop = b.scrollHeight; }, 60); },
   removeSplit: (i: number) => { collectTx(); S.form.splits.splice(i, 1); renderTxForm(); },

@@ -184,7 +184,7 @@ document.addEventListener('click', e => {
 });
 
 /* ---------- Quick add + keyboard shortcuts ---------- */
-export async function quickAdd() { await lists(); const r = parseHash(); newTx(r.name === 'account' && r.id ? { account: r.id } : {}); }
+export async function quickAdd() { await lists(); const r = parseHash(); await newTx(r.name === 'account' && r.id ? { account: r.id } : {}); }
 export const typing = (e: Event) => { const t = e.target as HTMLElement | null; return t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)); };
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!el('app').hidden) openPalette(); return; }

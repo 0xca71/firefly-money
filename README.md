@@ -54,6 +54,7 @@ Firefly III is a great engine for your finances. Money is a faster, friendlier w
 
 - **Built for your phone as much as your desktop:** bottom tabs, swipe gestures, bottom sheets, and installable as an app.
 - **Add a transaction in one line:** type `coffee 5.40 amex yesterday` and it fills in the rest, including the category from last time.
+- **Set the transaction time:** new transactions start at the current time in Firefly III's time zone. Changing the date leaves the time alone; you can adjust it or clear it to record just a date.
 - **Answers at a glance:** how much is safe to spend until payday, which categories are running hot this month, and which bills are coming up.
 - **Nothing to migrate:** it uses your existing Firefly data and works alongside Firefly's own interface. Stop using it any time.
 - **One small container:** no database and no server code. Your Firefly token stays on the server.

@@ -312,6 +312,7 @@ def handle(path, q, method, body=None):
         if kind == 'budgets': [BUDGETS.pop(n) for n, b in list(BUDGETS.items()) if b == i]
         return None
     if path == '/about': return {'data': {'version': '6.2.0'}}
+    if path == '/configuration/app.timezone': return {'data': {'value': 'Etc/GMT+5'}}
     if path == '/accounts':
         kind = 'liability' if q.get('type') == 'liabilities' else q.get('type')
         lst = ACC if kind in (None, '', 'all') else [a for a in ACC if a['attributes']['type'] == kind]

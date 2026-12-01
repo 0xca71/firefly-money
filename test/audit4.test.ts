@@ -16,6 +16,11 @@ describe('already saved after a lost reply', () => {
     expect(looksSaved([group(8000)], body([{ description: 'Lunch', amount: '12.5', date: '2026-11-02' }]), now)).toBe(false);
     expect(looksSaved([group(8000)], body([{ description: 'Dinner', amount: '12.5', date: '2026-11-03' }]), now)).toBe(false);
   });
+  it('does not mistake another purchase on the same day for a timed save', () => {
+    const actual = group(8000, [{ description: 'Lunch', amount: '12.50', date: '2026-11-03T13:45:00-05:00' }]);
+    expect(looksSaved([actual], body([{ description: 'Lunch', amount: '12.50', date: '2026-11-03T13:45:00' }]), now)).toBe(true);
+    expect(looksSaved([actual], body([{ description: 'Lunch', amount: '12.50', date: '2026-11-03T13:50:00' }]), now)).toBe(false);
+  });
   it('needs every part of a split to be there, and says nothing when the time is unknown', () => {
     const two = [{ description: 'A', amount: '1', date: '2026-11-03' }, { description: 'B', amount: '2', date: '2026-11-03' }];
     expect(looksSaved([group(8000, [two[0]])], body(two), now)).toBe(false);
