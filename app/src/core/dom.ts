@@ -1,4 +1,3 @@
-import { tr } from './i18n';
 import { type Html, html, htmlList, raw } from './html';
 import { App, S, type State, el, fmtDate, fmtDay, monthRange, nowMonth } from './base';
 import { BUZZ_DELETE, buzz } from './haptics';
@@ -44,21 +43,21 @@ export const navItem = (r: string) => NAV.find(n => n[0] === r)!;
 export const todoTabs = (on: string) => html`<div class="tabs"><a href="#/review" class="${on === 'review' ? 'on' : ''}">Review new</a><a href="#/inbox" class="${on === 'inbox' ? 'on' : ''}">Categorize</a><a href="#/places" class="${on === 'places' ? 'on' : ''}">Places</a></div>`;
 export function drawNav(active: string) {
   const cur = NAV.find(n => n[0] === active);
-  document.title = cur && cur[0] ? tr(cur[1]) + ' · Money' : 'Money';      // one title per page, for the tab, history and bookmarks
-  const a = (r: string) => { const [, label, ic] = navItem(r); return html`<a href="#/${r}" class="${r === active ? 'on' : ''}" title="${tr(label)}" data-onmouseenter="App.prefetch('${r}')">${icon(ic)}<span>${tr(label)}</span></a>`; };
-  el('nav').innerHTML = String(htmlList(NAV_GROUPS.map(([title, rs]) => html`${title ? html`<div class="nav-h">${tr(title)}</div>` : ''}${htmlList(rs.map(a))}`)));
+  document.title = cur && cur[0] ? cur[1] + ' · Money' : 'Money';      // one title per page, for the tab, history and bookmarks
+  const a = (r: string) => { const [, label, ic] = navItem(r); return html`<a href="#/${r}" class="${r === active ? 'on' : ''}" title="${label}" data-onmouseenter="App.prefetch('${r}')">${icon(ic)}<span>${label}</span></a>`; };
+  el('nav').innerHTML = String(htmlList(NAV_GROUPS.map(([title, rs]) => html`${title ? html`<div class="nav-h">${title}</div>` : ''}${htmlList(rs.map(a))}`)));
   el('navFoot').innerHTML = String(a('settings'));
   if (window.App && App.drawTabbar) App.drawTabbar(active);
 }
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 export function toast(msg: string) {
-  const t = el('toast'); t.textContent = tr(msg); t.classList.add('show');
+  const t = el('toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
 }
 export function confirmBox(title: string, text: string, okLabel = 'Delete') {
   return new Promise<boolean>(res => {
     const d = el<HTMLDialogElement>('confirm');
-    d.innerHTML = String(html`<h3>${tr(title)}</h3><p>${tr(text)}</p><div class="btns"><button class="btn" value="no">Cancel</button><button class="btn primary" value="yes">${tr(okLabel)}</button></div>`);
+    d.innerHTML = String(html`<h3>${title}</h3><p>${text}</p><div class="btns"><button class="btn" value="no">Cancel</button><button class="btn primary" value="yes">${okLabel}</button></div>`);
     d.querySelectorAll('button').forEach(b => b.onclick = () => { if (b.value === 'yes') buzz(BUZZ_DELETE); d.close(); res(b.value === 'yes'); });
     d.oncancel = () => res(false);
     d.showModal();
@@ -104,18 +103,17 @@ export function openDrawer(title: string, bodyHtml: Html | string, footHtml?: Ht
   const d = el('drawer'), wasOpen = d.classList.contains('open');
   S.drawerTok = (S.drawerTok || 0) + 1;
   let h = S.drawerHero;
-  const loading = title === 'Loading…' || title === tr('Loading…');
-  if (h && !(loading || title === 'Transaction' || title === tr('Transaction') || (S.form && S.form.id === h.id))) h = S.drawerHero = null;
+  if (h && !(title === 'Loading…' || title === 'Transaction' || (S.form && S.form.id === h.id))) h = S.drawerHero = null;
   const keep = h && wasOpen && d.querySelector('.dhero[data-id="' + h.id + '"]');
   if (keep) {       // same transaction: keep the header node (it may be mid-animation) and swap the rest
-    if (!loading) keep.querySelector('.eyebrow')!.textContent = title;
+    if (title !== 'Loading…') keep.querySelector('.eyebrow')!.textContent = title;
     d.querySelectorAll(':scope > .body, :scope > footer').forEach(n => n.remove());
     d.insertAdjacentHTML('beforeend', String(html`<div class="body" id="drawerBody">${bodyHtml}</div>${footHtml ? html`<footer>${footHtml}</footer>` : ''}`));
     return;
   }
-  d.innerHTML = String(html`<div class="grab" aria-hidden="true"></div><header>${h ? drawerHeroHtml({ ...h, kicker: loading ? h.kicker : title }) : html`<h2>${title}</h2>`}<button class="round" type="button" data-onclick="App.closeDrawer()" aria-label="Close">${ICON_X}</button></header><div class="body" id="drawerBody">${bodyHtml}</div>${footHtml ? html`<footer>${footHtml}</footer>` : ''}`);
+  d.innerHTML = String(html`<div class="grab" aria-hidden="true"></div><header>${h ? drawerHeroHtml({ ...h, kicker: title === 'Loading…' ? h.kicker : title }) : html`<h2>${title}</h2>`}<button class="round" type="button" data-onclick="App.closeDrawer()" aria-label="Close">${ICON_X}</button></header><div class="body" id="drawerBody">${bodyHtml}</div>${footHtml ? html`<footer>${footHtml}</footer>` : ''}`);
   if (!wasOpen) S.drawerReturn = document.activeElement as HTMLElement | null;
-  d.setAttribute('aria-label', String(loading && h ? h.name : title));
+  d.setAttribute('aria-label', String(title === 'Loading…' && h ? h.name : title));
   d.classList.add('open'); d.setAttribute('aria-hidden', 'false'); d.inert = false; el('scrim').classList.add('open');
   if (!wasOpen) setTimeout(() => { const f = d.querySelector<HTMLElement>('input:not([type=hidden]):not([type=checkbox]):not([type=date]), select'); if (f && innerWidth > 900) f.focus(); }, 280);
 }
@@ -144,7 +142,7 @@ export function formError(msg: string) {
   const b = el('drawerBody'); if (!b) return toast(msg);
   let e = b.querySelector('.form-err');
   if (!e) { e = document.createElement('div'); e.className = 'form-err'; b.prepend(e); }
-  e.textContent = tr(msg); b.scrollTop = 0;
+  e.textContent = msg; b.scrollTop = 0;
 }
 // Icons for small round buttons: drawn, not text glyphs (× ‹ › sit on the font's baseline, so they land a pixel or two
 // low, by an amount that depends on the system font)
@@ -161,7 +159,7 @@ export function monthNav() {
   return html`<div class="month"><button class="round" data-onclick="App.shiftMonth(-1)" aria-label="Previous month">${ICON_PREV}</button><span title="${fmtDate(r.start)} – ${fmtDate(r.end)}"><i class="ml">${r.label}</i><i class="ms">${r.short} ${r.y}</i>${r.start.endsWith('-01') ? '' : html`<small class="cycle">${fmtDay(r.start)} – ${fmtDay(r.end)}</small>`}</span><button class="round" data-onclick="App.shiftMonth(1)" aria-label="Next month"${isNow ? ' disabled' : ''}>${ICON_NEXT}</button>${ahead !== 0 ? html`<button class="btn small" style="margin-left:6px" data-onclick="App.thisMonth()">Today</button>` : html`<button class="btn small today-gap" style="margin-left:6px" aria-hidden="true" tabindex="-1" disabled>Today</button>`}<button class="btn small" style="margin-left:6px" data-onclick="App.allTime()">All time</button></div>`;
 }
 export function head(title: string | Html, sub: string | Html, actions?: string | Html) {
-  return html`<div class="head"><div><h1>${typeof title === 'string' ? tr(title) : title}</h1>${sub ? html`<p class="sub">${sub}</p>` : ''}</div><div class="actions">${actions || ''}</div></div>`;
+  return html`<div class="head"><div><h1>${title}</h1>${sub ? html`<p class="sub">${sub}</p>` : ''}</div><div class="actions">${actions || ''}</div></div>`;
 }
 /* ---------- Empty states: a drawn icon, what the page is for, and the one thing to do next ---------- */
 const EMPTY_ICONS: Record<string, string> = {
@@ -175,7 +173,7 @@ const EMPTY_ICONS: Record<string, string> = {
 };
 export function emptyState(kind: keyof typeof EMPTY_ICONS | string, title: string, text: string, actions?: string | Html) {
   const d = EMPTY_ICONS[kind] || EMPTY_ICONS.list;
-  return html`<div class="empty-state"><div class="es-ic" aria-hidden="true">${raw(`<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`)}</div><h3>${tr(title)}</h3><p>${tr(text)}</p>${actions ? html`<div class="es-act">${actions}</div>` : ''}</div>`;
+  return html`<div class="empty-state"><div class="es-ic" aria-hidden="true">${raw(`<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`)}</div><h3>${title}</h3><p>${text}</p>${actions ? html`<div class="es-act">${actions}</div>` : ''}</div>`;
 }
 export const opt = (v: string | number, label: string | number, sel: unknown) => html`<option value="${v}"${String(v) === String(sel) ? ' selected' : ''}>${label}</option>`;
 
