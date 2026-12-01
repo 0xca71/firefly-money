@@ -1,7 +1,8 @@
-import { tr } from './i18n';
 import type { Html } from './html';
 import type { Group, TxMeta } from './feed';
 import type { Lists } from './lists';
+import { decimalsOf, inPrimary } from './fx';
+import { langPref } from './language';
 
 /* ================= Settings ================= */
 export const PAGE_SIZE = 50;
@@ -54,6 +55,10 @@ export type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 export const pad = (n: number) => String(n).padStart(2, '0');
 export const isoDate = (d: Date) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 export const todayIso = () => isoDate(new Date());
+// A YYYY-MM-DD string as a Date at midday, so a time-zone or daylight-saving shift never moves it to another day
+export const parseIso = (s: string) => new Date(s + 'T12:00:00');
+// 0 = Monday … 6 = Sunday, the app's week order
+export const weekdayOf = (d: Date) => (d.getDay() + 6) % 7;
 export type Period = { start: string, end: string, label: string, short: string, y?: number, m?: number, all?: boolean };
 /* A "month" can start on any day (Settings → Month starts on, e.g. payday). Month m then runs from that day of m
    to the day before it in m + 1, clamped to short months; the 1st gives calendar months. */
@@ -76,8 +81,8 @@ export function monthRange(y: number, m: number) {
   };
 }
 // The period the month selector shows: one month, or everything up to today when "All time" is picked.
-export const ALL_START = '1970-01-01';
-export const period = (): Period => S.all ? { start: ALL_START, end: todayIso(), label: tr('all time'), short: tr('all time'), all: true } : monthRange(S.y, S.m);
+export const ALL_START = '1971-01-01';
+export const period = (): Period => S.all ? { start: ALL_START, end: todayIso(), label: 'all time', short: 'all time', all: true } : monthRange(S.y, S.m);
 // The month a page loads. Usually the one picked at the top; `at` asks for another month (the one before or after),
 // which the router loads ahead of time so stepping to it is instant. A view given `at` only fetches, it draws nothing.
 export const viewYM = (r: { at?: [number, number] }): [number, number] => r.at || [S.y, S.m];
@@ -86,24 +91,31 @@ export const viewPeriod = (r: { at?: [number, number] }): Period => r.at ? month
 export const num = (v: unknown) => { const n = parseFloat(v as string); return isNaN(n) ? 0 : n; };
 // The list in a response: either the response itself or its data
 export const arr = (r: ApiData): ApiData[] => Array.isArray(r) ? r : (r && Array.isArray(r.data)) ? r.data : [];
-export const absDiff = (x: ApiData) => Math.abs(num(x.difference_float ?? x.difference));
+// One row of an insight total, in the main currency. Firefly answers with a row per currency, so a row in another
+// currency is converted (core/fx.ts); the exact text is used for that, not the float.
+export const absDiff = (x: ApiData) => Math.abs(inPrimary(x.difference ?? x.difference_float, x.currency_code));
+// What a budget spent (Firefly lists it per currency), in the main currency
+export const spentSum = (b: ApiData): number => Math.abs((((b && b.attributes) || {}).spent || []).reduce((s: number, x: ApiData) => s + inPrimary(x.sum, x.currency_code), 0));
 export const sumDiff = (r: ApiData): number => arr(r).reduce((s, x) => s + absDiff(x), 0);
 /* ---------- Regional formats ----------
    Every amount and date goes through these, in the locale picked in Settings → Appearance → Number & date format
-   ("Automatic" follows the browser). Interface language is a separate setting. */
+   independently of the Simplified Chinese interface language. */
 export const LOCALE_KEY = 'money.locale';
-let locCache: [string | null, string] | null = null;
+let locCache: [string, string] | null = null;
 // Read on every format call (a setting synced from another device can change it), so the parsed value is kept
 export function locale() {
   let raw: string | null = null;
   try { raw = localStorage.getItem(LOCALE_KEY); } catch (e) { /* storage blocked */ }
-  if (locCache && locCache[0] === raw) return locCache[1];
+  const lang = langPref(), stamp = (raw ?? '') + '|' + lang;
+  if (locCache && locCache[0] === stamp) return locCache[1];
   let pick = '';
   try { pick = raw ? String(JSON.parse(raw) || '') : ''; } catch (e) { /* not JSON */ }
-  const want = pick || (typeof navigator !== 'undefined' && navigator.language) || 'en-US';
+  // With Spanish or German picked and no format chosen, dates and months follow that language too (es-US keeps $1,234.50 and month/day order)
+  const browser = (typeof navigator !== 'undefined' && navigator.language) || 'en-US';
+  const want = pick || (lang === 'es' ? (/^es\b/i.test(browser) ? browser : 'es-US') : lang === 'de' ? (/^de\b/i.test(browser) ? browser : 'de-DE') : browser);
   let ok = 'en-US';
   try { ok = Intl.NumberFormat.supportedLocalesOf([want])[0] || 'en-US'; } catch (e) { /* not a locale tag */ }
-  locCache = [raw, ok];
+  locCache = [stamp, ok];
   return ok;
 }
 const FMT = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>();
@@ -113,8 +125,26 @@ function fmtFor<T extends Intl.NumberFormat | Intl.DateTimeFormat>(key: string, 
   if (!f) { f = make(loc); FMT.set(k, f); }
   return f;
 }
-export const money = (n: number, dec = 2) => fmtFor('$' + S.currency + dec, loc => new Intl.NumberFormat(loc, { style: 'currency', currency: S.currency, minimumFractionDigits: dec, maximumFractionDigits: dec })).format(n || 0);
+export const money = (n: number, dec = decimalsOf(S.currency)) => fmtFor('$' + S.currency + dec, loc => new Intl.NumberFormat(loc, { style: 'currency', currency: S.currency, minimumFractionDigits: dec, maximumFractionDigits: dec })).format(!n || Math.abs(n) < 0.5 * 10 ** -dec ? 0 : n);   // a sum that rounds to nothing prints $0.00, never -$0.00
 export const money0 = (n: number) => money(n, 0);
+// A short amount for chart axes and notes in the app's currency symbol: $950, $1.2k, $3.4m (millions get mDec decimals)
+export function shortMoney(v: number, mDec = 1) {
+  const c = money0(0).replace(/[\d.,\s]/g, '');
+  return v >= 1e6 ? c + +(v / 1e6).toFixed(mDec) + 'm' : v >= 1e3 ? c + +(v / 1e3).toFixed(1) + 'k' : c + Math.round(v);
+}
+// An amount in its own currency, with that currency's symbol and decimals: ₹1,25,000.00, ¥12,000. Currencies that
+// group digits the Indian way are written that way when the app's format is an English one.
+const LAKH = /^(INR|PKR|BDT|NPR)$/;
+export function moneyIn(n: number, code: string) {
+  const c = String(code || '').toUpperCase();
+  if (!c || c === S.currency) return money(n);
+  const dec = decimalsOf(c);
+  try {
+    return fmtFor('$' + c + dec, loc => new Intl.NumberFormat(LAKH.test(c) && /^en\b/.test(loc) ? 'en-IN' : loc, { style: 'currency', currency: c, currencyDisplay: 'narrowSymbol', minimumFractionDigits: dec, maximumFractionDigits: dec })).format(!n || Math.abs(n) < 0.5 * 10 ** -dec ? 0 : n);
+  } catch (e) { return c + ' ' + fmtNum(n, dec); }
+}
+// The main-currency figure beside a foreign amount
+export const approx = (n: number) => '≈ ' + money(n);
 // A plain number with the locale's grouping (1,234 or 1.234)
 export const fmtNum = (n: number, dec = 0) => fmtFor('n' + dec, loc => new Intl.NumberFormat(loc, { minimumFractionDigits: 0, maximumFractionDigits: dec })).format(n || 0);
 // A date (or ISO day) written the locale's way, with the given parts
@@ -173,4 +203,4 @@ export function txHref(q: Record<string, string | null | undefined>, range?: Ran
   return '#/transactions' + (s ? '?' + s : '');
 }
 // Spending with no category (or no budget) over some dates, as a search: Firefly has no list of those otherwise
-export const noneHref = (what: 'category' | 'budget', r: Range) => txHref({ search: 'has_no_' + what + ':true transaction_type:withdrawal date_after:' + r.start + ' date_before:' + r.end });
+export const noneHref = (what: 'category' | 'budget', r: Range, type: 'withdrawal' | 'deposit' = 'withdrawal') => txHref({ search: 'has_no_' + what + ':true transaction_type:' + type + ' date_after:' + r.start + ' date_before:' + r.end });

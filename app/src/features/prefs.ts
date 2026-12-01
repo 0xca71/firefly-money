@@ -1,4 +1,3 @@
-import { tr } from '../core/i18n';
 import { html } from '../core/html';
 import { App } from '../core/base';
 import { icon, toast, vt } from '../core/dom';
@@ -14,8 +13,8 @@ function applyPrefs() {
 }
 export function drawToggles() {
   const p = !!LS.get('privacy', false), c = !!LS.get('compact', false);
-  document.querySelectorAll<HTMLElement>('[data-tg=privacy]').forEach(b => { b.classList.toggle('on', p); b.innerHTML = String(html`${icon(p ? 'eyeoff' : 'eye')}<span>${tr(p ? 'Show amounts' : 'Hide amounts')}</span>`); b.title = tr('Hide or show amounts (P)'); });
-  document.querySelectorAll<HTMLElement>('[data-tg=compact]').forEach(b => { b.classList.toggle('on', c); b.innerHTML = String(html`${icon('density')}<span>${tr(c ? 'Comfortable view' : 'Compact view')}</span>`); });
+  document.querySelectorAll<HTMLElement>('[data-tg=privacy]').forEach(b => { b.classList.toggle('on', p); b.innerHTML = String(html`${icon(p ? 'eyeoff' : 'eye')}<span>${p ? 'Show amounts' : 'Hide amounts'}</span>`); b.title = 'Hide or show amounts (P)'; b.dataset.ic = p ? 'eyeoff' : 'eye'; });
+  document.querySelectorAll<HTMLElement>('[data-tg=compact]').forEach(b => { b.classList.toggle('on', c); b.innerHTML = String(html`${icon('density')}<span>${c ? 'Comfortable view' : 'Compact view'}</span>`); });
   // the switches on the Settings page
   document.querySelectorAll<HTMLInputElement>('input[data-pref]').forEach(i => { i.checked = i.dataset.pref === 'privacy' ? p : c; });
 }
@@ -42,28 +41,22 @@ addEventListener('blur', () => { if (matchMedia('(hover: none)').matches) snapPr
 addEventListener('focus', () => snapPrivacy(false));
 function togglePrivacyBg(on: boolean) { LS.set('privacyBg', !!on); buzz(8); toast(on ? 'Amounts hide when you leave the app' : 'Amounts stay as they are when you leave'); }
 // Fold the sidebar down to its icons for more room, or open it again. Kept per device: a laptop and a big screen differ.
-const sideLabels = (on: boolean) => document.querySelectorAll<HTMLElement>('.side-tg').forEach(b => { b.title = tr(on ? 'Expand the sidebar ([)' : 'Collapse the sidebar ([)'); b.setAttribute('aria-label', tr(on ? 'Expand the sidebar' : 'Collapse the sidebar')); });
+const sideLabels = (on: boolean) => document.querySelectorAll<HTMLElement>('.side-tg').forEach(b => { b.title = (on ? 'Expand' : 'Collapse') + ' the sidebar ([)'; b.setAttribute('aria-label', (on ? 'Expand' : 'Collapse') + ' the sidebar'); });
 sideLabels(!!LS.get('sideMini', false));
-// The page beside it glides with the rail's edge instead of being laid out again on every frame of the fold: for
-// the length of the slide it keeps one width, the wider of before and after (so it never leaves a gap; what doesn't
-// fit yet is clipped at the window's edge). Folding, it takes its new width at once and slides left into place;
-// opening, it slides right and narrows when it gets there.
+// The page beside the rail resizes with it, frame by frame: the grid column and the rail's own padding share one
+// duration and easing (money.css), so the page's left edge stays on the rail's edge. Charts and tiles follow through
+// their resize observers, one layout per frame. .side-glide only clips sideways overflow for the length of the slide.
 let glideT = 0;
 export function toggleSide() {
   const on = !LS.get('sideMini', false); LS.set('sideMini', on);
-  const root = document.documentElement, v = document.getElementById('view'), side = document.querySelector<HTMLElement>('.side');
-  const glide = !!v && !!side && innerWidth > 900 && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (glide) {
-    clearTimeout(glideT);
-    const app = v!.parentElement!, w = on ? app.getBoundingClientRect().width - 70 : v!.getBoundingClientRect().width;   // 70: the folded rail (money.css)
-    root.style.setProperty('--glide-w', w.toFixed(2) + 'px'); root.classList.add('side-glide');
-  }
+  const root = document.documentElement;
+  const glide = innerWidth > 900 && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (glide) { clearTimeout(glideT); root.classList.add('side-glide'); }
   root.classList.toggle('side-mini', on); sideLabels(on); buzz(8);
-  if (glide && on) dispatchEvent(new Event('resize'));        // already at its new width: the Overview lays its tiles out now
   glideT = window.setTimeout(() => {                          // once it has slid (.34s)
-    root.classList.remove('side-glide'); root.style.removeProperty('--glide-w');
+    root.classList.remove('side-glide');
     dispatchEvent(new Event('resize'));
-  }, 360);
+  }, glide ? 360 : 0);
 }
 function toggleDensity() { LS.set('compact', !LS.get('compact', false)); vt('prefs', applyPrefs); buzz(8); }
 applyPrefs();

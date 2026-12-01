@@ -26,6 +26,7 @@ type MockSplit = {
   source_id: string, source_name: string, source_type: string, destination_id: string, destination_name: string, destination_type: string,
   category_name: string | null, category_id: string | null, budget_id: string | null, budget_name: string | null, bill_id: string | null, bill_name: string | null, tags: string[], notes: string,
   foreign_amount: string | null, foreign_currency_code: string | null, reconciled: boolean, latitude: number | null, longitude: number | null,
+  source_balance_after: string | null, destination_balance_after: string | null,
 };
 type MockGroup = { id: string, type: 'transactions', attributes: { group_title: string | null, created_at: string, transactions: MockSplit[] } };
 
@@ -47,6 +48,11 @@ export function createMockApi(now = new Date()) {
   acc(3, 'Rewards Card', 'asset', 0, 'ccAsset', { monthly_payment_date: '2026-01-03' });
   acc(4, 'Cashback Card', 'asset', 0, 'ccAsset', { monthly_payment_date: '2026-01-31' });
   acc(5, 'Car loan', 'liability', 0, null, { liability_type: 'loan', current_debt: '0', interest: '5.9', interest_period: 'yearly' });
+  // Loans in progress, so the Loan planner has something to plan: three with a monthly payment, and one with none (it can take the payments the others free up)
+  acc(10, 'Phone plan', 'liability', -600, null, { liability_type: 'debt', current_debt: '600', interest: '0', interest_period: 'yearly', notes: 'Monthly payment: 100' });
+  acc(11, 'Cousin Sam', 'liability', -2400, null, { liability_type: 'loan', current_debt: '2400', interest: '0', interest_period: 'yearly', notes: 'Monthly payment: 400' });
+  acc(12, 'Bike loan', 'liability', -1500, null, { liability_type: 'loan', current_debt: '1500', interest: '6', interest_period: 'yearly', notes: 'Monthly payment: 150' });
+  acc(13, 'Uncle Ray', 'liability', -6000, null, { liability_type: 'debt', current_debt: '6000', interest: '0', interest_period: 'yearly' });
   acc(6, 'Acme Corp', 'revenue');
   acc(7, 'Emergency Fund', 'asset', 0, 'savingAsset'); acc(8, 'Brokerage', 'asset', 0, 'savingAsset');   // saved into, and invested, over the later years
   acc(9, 'Travel Card', 'asset', 0, 'ccAsset', { monthly_payment_date: '2026-01-20' });   // a third card, opened a few years ago
@@ -78,9 +84,21 @@ export function createMockApi(now = new Date()) {
   const BUDGETS: Record<string, string> = { Food: '1', Fun: '2', Transport: '3', Shopping: '4' };
   const ACC_BY = Object.fromEntries(ACC.map(a => [a.id, a]));
 
-  const PIGGIES = ([['Emergency fund', 10000, 6200, null], ['Summer trip', 2400, 950, iso(TODAY + 200 * DAY)]] as [string, number, number, string | null][])
-    .map(([name, t, c, date], i) => ({ id: String(i + 1), attributes: { name, target_amount: String(t), current_amount: String(c), left_to_save: String(t - c),
-      target_date: date, active: true, accounts: [{ account_id: '2', name: 'High-Yield Savings', current_amount: String(c) }] } }));
+  // Piggy banks over one or more accounts (id, name, target, [account id, amount held there][], date)
+  const piggy = (id: string, name: string, target: number, links: [string, number][], date: string | null, group = '') => {
+    const cur = links.reduce((s, l) => s + l[1], 0);
+    return { id, attributes: { name, target_amount: String(target), current_amount: String(cur), left_to_save: String(target - cur), target_date: date, active: true, currency_code: 'USD', object_group_title: group,
+      accounts: links.map(([a, c]) => ({ account_id: a, name: ACC_BY[a] ? ACC_BY[a].attributes.name : '', current_amount: String(c) })) } };
+  };
+  const PIGGIES = [piggy('1', 'Emergency fund', 10000, [['2', 6200]], null), piggy('2', 'Summer trip', 2400, [['2', 600], ['1', 350]], iso(TODAY + 200 * DAY)), piggy('3', 'College fund', 5000, [['1', 3]], null)];
+  const savePiggy = (id: string, b: any) => {
+    const at = (PIGGIES.find(p => p.id === id) || { attributes: {} as any }).attributes;
+    const links: [string, number][] = (b.accounts || at.accounts || []).map((a: any) => [String(a.account_id), +a.current_amount]);
+    const row = piggy(id || String(Math.max(0, ...PIGGIES.map(p => +p.id)) + 1), b.name ?? at.name, +(b.target_amount ?? at.target_amount), links, (b.target_date ?? at.target_date) || null, b.object_group_title ?? at.object_group_title);
+    const k = PIGGIES.findIndex(p => p.id === row.id);
+    if (k >= 0) PIGGIES[k] = row; else PIGGIES.push(row);
+    return { data: row };
+  };
 
   // Bills: three that the payees above charge every month, and a yearly one with no charges yet (due in 18 days)
   const BILLS: [string, string, number, number, string, number, string, string | null][] = [  // id, name, lowest, highest, repeats, first due date, group, payee
@@ -88,6 +106,7 @@ export function createMockApi(now = new Date()) {
     ['2', 'Tunes Plus', 11.99, 11.99, 'monthly', utc(2026, 0, 12), 'Subscriptions', 'Tunes Plus'],
     ['3', 'City Power & Light', 80, 115, 'monthly', utc(2026, 0, 13), 'Home', 'City Power & Light'],
     ['4', 'Car insurance', 540, 540, 'yearly', TODAY + 18 * DAY - 365 * DAY, 'Car', null],
+    ['5', 'India Qardan', 100000, 100000, 'monthly', TODAY + 7 * DAY - 30 * DAY, 'Family', null],       // an INR bill, paid early in two parts, in Firefly's shape: amounts in the bill's currency, the USD figure in foreign_*
   ];
   const BILL_OF = Object.fromEntries(BILLS.filter(b => b[7]).map(b => [b[7], b]));
 
@@ -107,8 +126,9 @@ export function createMockApi(now = new Date()) {
     TX.push({ id: gid, type: 'transactions', attributes: { group_title: null, created_at: iso(d) + 'T18:00:00-05:00', transactions: [{
       transaction_journal_id: gid, type, date: iso(d) + 'T12:00:00-05:00', amount: amt.toFixed(2), description,
       source_id: src, source_name: s.name, source_type: s.type, destination_id: dst, destination_name: t.name, destination_type: t.type,
-      category_name: cat, category_id: CAT_ID[cat ?? ''] ?? null, budget_id: BUDGETS[bud ?? ''] ?? null, budget_name: bud, bill_id: bill ? bill[0] : null, bill_name: bill ? bill[1] : null, tags: [], notes: '',
-      foreign_amount: null, foreign_currency_code: null, reconciled: false, latitude: spot ? spot[0] : null, longitude: spot ? spot[1] : null }] } });
+      category_name: cat, category_id: CAT_ID[cat ?? ''] ?? null, budget_id: BUDGETS[bud ?? ''] ?? null, budget_name: bud, bill_id: bill ? bill[0] : null, bill_name: bill ? bill[1] : null, tags: cat === 'Utilities' ? [t.name === 'City Power & Light' ? 'Electricidad' : t.name === 'Mobile Co' ? 'Telecomunicaciones' : 'Internet'] : [], notes: '',
+      foreign_amount: null, foreign_currency_code: null, reconciled: false, latitude: spot ? spot[0] : null, longitude: spot ? spot[1] : null,
+      source_balance_after: src in BAL ? BAL[src].toFixed(2) : null, destination_balance_after: dst in BAL ? BAL[dst].toFixed(2) : null }] } });
   };
 
   // Ten years of history, always up to today, in today's money: what things cost now, scaled back for inflation,
@@ -217,6 +237,7 @@ export function createMockApi(now = new Date()) {
     if (last && d < TODAY) addTx(d, 'deposit', r2(BAL['2'] * APY(d) / 1200), 'Interest', '148', '2', 'Interest');
   }
   addTx(TODAY - Math.min(9, td - 1) * DAY, 'withdrawal', 312.40, 'Airline tickets', '3', PID['Online Store'], 'Travel');
+  const airlineGid = String(TX.length);      // so the refund below links to this purchase, not whichever one ends up last
   // For Unusual: a lunch charged twice, a pharmacy bill far above the usual, a large first-time merchant, and a new bakery
   const back = (n: number) => TODAY - Math.min(n, td - 1) * DAY;
   addTx(back(2), 'withdrawal', 18.5, 'Burrito Bar', '3', PID['Burrito Bar'], 'Dining', 'Food'); addTx(back(2), 'withdrawal', 18.5, 'Burrito Bar', '3', PID['Burrito Bar'], 'Dining', 'Food');
@@ -227,7 +248,7 @@ export function createMockApi(now = new Date()) {
   const LINKS: { id: string, type: string, attributes: { link_type_id: string, inward_id: string, outward_id: string } }[] = [];
   addTx(TODAY - Math.min(3, td - 1) * DAY, 'deposit', 80, 'Refund: Airline tickets', '142', '3', 'Travel');
   TX[TX.length - 1].attributes.transactions[0].tags = ['Refund'];
-  LINKS.push({ id: '1', type: 'transaction_links', attributes: { link_type_id: '2', inward_id: String(TX.length - 1), outward_id: String(TX.length) } });
+  LINKS.push({ id: '1', type: 'transaction_links', attributes: { link_type_id: '2', inward_id: airlineGid, outward_id: String(TX.length) } });
   // One move to savings that came in from two banks' imports as an expense and an income (Review → Transfers to match)
   addTx(TODAY - 5 * DAY, 'withdrawal', 250, 'Online transfer to savings', '1', '130');
   addTx(TODAY - 4 * DAY, 'deposit', 250, 'Transfer from Everyday Checking', '131', '2');
@@ -261,6 +282,34 @@ export function createMockApi(now = new Date()) {
     const v = TX.filter(g => jd(g).type === type && inRange(g, q)).reduce((s, g) => s + +jd(g).amount, 0);
     return [{ difference: v.toFixed(2), difference_float: v, currency_code: 'USD' }];
   };
+  const incomeByCat = (q: Query, nocat = false) => {
+    const sums = new Map<string | null, number>();
+    for (const g of TX) {
+      const t = jd(g);
+      if (t.type !== 'deposit' || !inRange(g, q)) continue;
+      const c = t.category_name;
+      if (nocat !== (c === null)) continue;
+      sums.set(c, (sums.get(c) || 0) + +t.amount);
+    }
+    if (nocat) return [...sums.values()].map(v => ({ difference: v.toFixed(2), difference_float: v, currency_code: 'USD' }));
+    return [...sums].map(([c, v]) => ({ id: CAT_ID[c!], name: c, difference: v.toFixed(2), difference_float: v, currency_code: 'USD' }));
+  };
+  const expenseByBudget = (q: Query, nobudget = false) => {
+    const sums = new Map<string | null, number>();
+    for (const g of TX) {
+      const t = jd(g);
+      if (t.type !== 'withdrawal' || !inRange(g, q)) continue;
+      if (nobudget !== (t.budget_id === null)) continue;
+      sums.set(t.budget_id, (sums.get(t.budget_id) || 0) + +t.amount);
+    }
+    if (nobudget) return [...sums.values()].map(v => ({ difference: '-' + v.toFixed(2), difference_float: -v, currency_code: 'USD' }));
+    return [...sums].map(([b, v]) => ({ id: b, name: Object.keys(BUDGETS).find(n => BUDGETS[n] === b) || '', difference: '-' + v.toFixed(2), difference_float: -v, currency_code: 'USD' }));
+  };
+  const expenseByTag = (q: Query) => {
+    const sums = new Map<string, number>();
+    for (const g of TX) { const t = jd(g); if (t.type !== 'withdrawal' || !inRange(g, q)) continue; for (const tag of t.tags) sums.set(tag, (sums.get(tag) || 0) + +t.amount); }
+    return [...sums].map(([tag, v]) => ({ id: tag, name: tag, difference: '-' + v.toFixed(2), difference_float: -v, currency_code: 'USD' }));
+  };
 
   // An account as it stood at the end of a past day: today's balance minus everything that moved it since
   const balanceOn = (a: MockAccount, day: string) => {
@@ -288,12 +337,15 @@ export function createMockApi(now = new Date()) {
   // A bill as Firefly answers it, for a date range: the days it's due in that range, and the charges that paid it
   const billJson = (b: MockBill, q: Query) => {
     const [id, name, lo, hi, freq, first, grp] = b, ranged = !!(q.start && q.end);
-    const paid = ranged ? TX.filter(g => jd(g).bill_id === id && inRange(g, q)).map(g => ({ transaction_group_id: g.id, transaction_journal_id: g.id, date: jd(g).date })) : [];
+    const inr = id === '5', day = (n: number) => iso(TODAY - n * DAY) + 'T12:00:00+00:00';
+    const paid: Record<string, unknown>[] = inr ? (ranged ? [{ transaction_group_id: 'inr1', transaction_journal_id: 'inr1', date: day(3), amount: '42230.00', currency_code: 'INR' },
+      { transaction_group_id: 'inr2', transaction_journal_id: 'inr2', date: day(2), amount: '57770.00', currency_code: 'INR', foreign_amount: '617.86', foreign_currency_code: 'USD' }] : [])
+      : ranged ? TX.filter(g => jd(g).bill_id === id && inRange(g, q)).map(g => ({ transaction_group_id: g.id, transaction_journal_id: g.id, date: jd(g).date })) : [];
     const next = billDue(b, iso(TODAY), iso(TODAY + 400 * DAY));
     return { id, attributes: { name, amount_min: lo.toFixed(2), amount_max: hi.toFixed(2), date: iso(first), repeat_freq: freq, skip: 0,
-      active: true, object_group_title: grp, currency_code: 'USD', notes: '', next_expected_match: next[0] ?? null,
+      active: true, object_group_title: grp, currency_code: inr ? 'INR' : 'USD', notes: '', next_expected_match: next[0] ?? null,
       // like Firefly: only the due dates still to pay, none on or before the latest charge linked to the bill in the range
-      pay_dates: ranged ? billDue(b, q.start, q.end).filter(d => !paid.length || d > paid.map(p => p.date.slice(0, 10)).sort().pop()!) : [], paid_dates: paid } };
+      pay_dates: ranged ? billDue(b, q.start, q.end).filter(d => !paid.length || d > paid.map(p => String(p.date).slice(0, 10)).sort().pop()!) : [], paid_dates: paid } };
   };
   const PREFS: Record<string, unknown> = {};       // Firefly user preferences (Money keeps its synced settings in one), kept until the page reloads
 
@@ -323,7 +375,7 @@ export function createMockApi(now = new Date()) {
       PREFS[body.name] = body.data; return { data: { id: '1', attributes: { name: body.name, data: body.data } } };
     }
     if ((m = path.match(/^\/accounts\/(\d+)\/transactions$/))) return page(TX.filter(g => [jd(g).source_id, jd(g).destination_id].includes(m![1]) && inRange(g, q)), q);
-    if ((m = path.match(/^\/accounts\/(\d+)$/))) return { data: ACC_BY[m[1]] };
+    if ((m = path.match(/^\/accounts\/(\d+)$/))) { if (!ACC_BY[m[1]]) throw new NotFound(); return { data: ACC_BY[m[1]] }; }
     if (path === '/categories') return page(CATS.map(c => ({ id: CAT_ID[c], attributes: { name: c } })), q);
     if (path === '/budgets') {
       return page(Object.entries(BUDGETS).map(([name, bid]) => {
@@ -332,6 +384,10 @@ export function createMockApi(now = new Date()) {
       }), q);
     }
     if (path === '/budget-limits') return page([{ id: '1', attributes: { budget_id: '1', amount: '750' } }, { id: '2', attributes: { budget_id: '2', amount: '200' } }, { id: '3', attributes: { budget_id: '3', amount: '160' } }, { id: '4', attributes: { budget_id: '4', amount: '240' } }], q);
+    if (path === '/piggy-banks' && method === 'POST') return savePiggy('', body);
+    if ((m = path.match(/^\/piggy-banks\/(\d+)$/)) && method === 'PUT') return savePiggy(m[1], body);
+    if ((m = path.match(/^\/piggy-banks\/(\d+)$/)) && method === 'DELETE') { const k = PIGGIES.findIndex(p => p.id === m![1]); if (k >= 0) PIGGIES.splice(k, 1); return null; }
+    if (/^\/piggy-banks\/\d+\/events$/.test(path)) return page([], q);
     if (path === '/piggy-banks') return page(PIGGIES, q);
     if (path === '/bills') return page(BILLS.map(b => billJson(b, q)), q);
     if ((m = path.match(/^\/bills\/(\d+)\/transactions$/))) return page(TX.filter(g => jd(g).bill_id === m![1] && inRange(g, q)), q);
@@ -352,6 +408,12 @@ export function createMockApi(now = new Date()) {
     if (path === '/insight/expense/no-category') return expenseByCat(q, true);
     if (path === '/insight/expense/total') return total(q, 'withdrawal');
     if (path === '/insight/income/total') return total(q, 'deposit');
+    if (path === '/insight/transfer/total') return total(q, 'transfer');
+    if (path === '/insight/income/category') return incomeByCat(q);
+    if (path === '/insight/income/no-category') return incomeByCat(q, true);
+    if (path === '/insight/expense/budget') return expenseByBudget(q);
+    if (path === '/insight/expense/no-budget') return expenseByBudget(q, true);
+    if (path === '/insight/expense/tag') return expenseByTag(q);
     if (path === '/insight/income/revenue') {
       const sums = new Map<string, number>();
       for (const g of TX) { const t = jd(g); if (t.type === 'deposit' && inRange(g, q)) sums.set(t.source_id, (sums.get(t.source_id) || 0) + +t.amount); }

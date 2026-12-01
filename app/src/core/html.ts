@@ -1,5 +1,3 @@
-import { translateTemplate } from './i18n';
-
 /* HTML templates that escape by default.
    html`<b>${name}</b>` escapes name. Nested html`` results (and arrays of them) go in as HTML, and so does raw(s) for
    markup that is already safe (constant SVG icons, or text built from html`` pieces). null, undefined and false
@@ -15,7 +13,7 @@ export class Html {
   }
 }
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-const escape = (s: string) => s.replace(/[&<>"']/g, c => ESC[c]);
+export const escape = (s: string) => s.replace(/[&<>"']/g, c => ESC[c]);
 // While testing (the smoke test sets MONEY_CHECK_HTML), report text that looks like markup (a tag, an entity or an
 // attribute) but gets escaped: that's usually a helper still returning a plain string where it should return html``.
 const LOOKS_LIKE_HTML = /<\/?[a-z][a-z0-9-]*[\s/>]|&(?:[a-z]+|#\d+);|[\w-]="/i;
@@ -28,9 +26,8 @@ function part(v: unknown): string {
   return escape(s);
 }
 export function html(strings: TemplateStringsArray, ...values: unknown[]): Html {
-  const translated = translateTemplate(strings);
-  let out = translated[0];
-  for (let i = 0; i < values.length; i++) out += part(values[i]) + translated[i + 1];
+  let out = strings[0];
+  for (let i = 0; i < values.length; i++) out += part(values[i]) + strings[i + 1];
   return new Html(out);
 }
 export const raw = (s: string | Html) => s instanceof Html ? s : new Html(String(s ?? ''));

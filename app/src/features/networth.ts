@@ -1,7 +1,7 @@
-import { tr } from '../core/i18n';
-import { html, htmlList } from '../core/html';
-import { getAll, PAGES } from '../core/api';
-import { App, el, fmtD, money0, monthOf, monthRange, S, todayIso } from '../core/base';
+import { html } from '../core/html';
+import { api, getAll, PAGES } from '../core/api';
+import { App, el, fmtD, money0, monthOf, monthRange, parseIso, S, todayIso } from '../core/base';
+import { toast } from '../core/dom';
 import { buzz } from '../core/haptics';
 import { type Account, isAsset, isLiab, lists, normAccount } from '../core/lists';
 import { LS, monthEnds } from '../core/helpers';
@@ -13,29 +13,38 @@ import { miniLine } from './charts';
    point and type: the last day of each month, plus today. */
 const POINTS = 13;
 export type NetWorthPoint = { date: string, assets: number, debts: number, net: number, by?: Record<string, number> };
-// The ranges the tile can show, in months. Only those the history reaches are offered (plus the first one past it, so
-// the longest button always covers everything): 6M and 1Y for a new setup, up to 10Y for a long one.
-const RANGES: [number, string, string][] = [[6, '6M', 'six months'], [12, '1Y', 'the year'], [36, '3Y', 'three years'], [60, '5Y', 'five years'], [120, '10Y', 'ten years']];
-export function nwOptions(first = ''): number[] {
-  const span = first ? (new Date().getFullYear() - +first.slice(0, 4)) * 12 + new Date().getMonth() + 1 - +first.slice(5, 7) : 1e9;
-  const i = RANGES.findIndex(r => r[0] >= span);
-  return RANGES.slice(0, i < 0 ? RANGES.length : Math.max(i + 1, 2)).map(r => r[0]);
-}
+// The range in months: the number of years typed in (3 months to 50 years), or all time (saved as -1), which starts at
+// the very first transaction. One year until chosen otherwise.
+const ALL = -1, DEFAULT = 12;
+const sinceMonths = (first: string) => Math.max(3, (new Date().getFullYear() - +first.slice(0, 4)) * 12 + new Date().getMonth() + 1 - +first.slice(5, 7) + 1);
 const firstOpened = () => (S.lists ? S.lists.accounts : []).filter(a => a.active && a.netWorth && a.openingDate).map(a => a.openingDate.slice(0, 10)).sort()[0] || '';
-// The range in use: the saved one (an old 1 or 3 means years), or the longest one offered if history is shorter
+const validMonths = (m: number) => Number.isInteger(m) && m >= 3 && m <= 600;
+export const nwAll = () => LS.get('nwMonths', 0) === ALL;
+let allFrom = '';       // the first transaction's day, kept only while an all-time history is drawn
 export const nwMonths = () => {
-  const saved = LS.get('nwMonths', 0) || LS.get('nwYears', 1) * 12, opts = nwOptions(firstOpened());
-  return opts.includes(saved) ? saved : opts.filter(m => m <= saved).pop() || opts[0];
+  if (nwAll()) return sinceMonths(allFrom || firstOpened() || todayIso());
+  const saved = LS.get('nwMonths', 0) || LS.get('nwYears', 1) * 12;
+  return validMonths(saved) ? saved : DEFAULT;
 };
-export const nwWords = () => tr(RANGES.find(r => r[0] === nwMonths())![2]);
+export const nwWords = () => { if (nwAll()) return 'all time'; const m = nwMonths(); return m % 12 === 0 || m >= 24 ? +(m / 12).toFixed(1) + (m === 12 ? ' year' : ' years') : m + ' months'; };
+// The day of the first transaction of any kind (Firefly lists newest first, so it is the last one on the last page)
+async function firstTxDay(): Promise<string> {
+  const q = { type: 'all', start: '1900-01-01', end: todayIso() };
+  const head = await api('/transactions', { params: { ...q, page: 1, limit: 1 }, fresh: true });
+  const last = (head && head.meta && head.meta.pagination && head.meta.pagination.total_pages) || 1;
+  const res = last > 1 ? await api('/transactions', { params: { ...q, page: last, limit: 1 }, fresh: true }) : head;
+  const d = String(res && res.data && res.data[0] && res.data[0].attributes.transactions[0].date || '').slice(0, 10);
+  return d || firstOpened() || todayIso();
+}
 async function netWorthHistory(): Promise<NetWorthPoint[]> {
+  allFrom = nwAll() ? await firstTxDay() : '';
   return netWorthOn(monthEnds(todayIso(), POINTS, nwMonths() / (POINTS - 1)));
 }
 // Net worth on each of these days, in the same order (a day from today on uses today's balances)
 export async function netWorthOn(days: string[]): Promise<NetWorthPoint[]> {
   const L = await lists(), t = todayIso();
   const own = L.accounts.filter(a => a.active && a.netWorth && (isAsset(a) || isLiab(a))), ids = new Set(own.map(a => a.id));
-  // A liability's debt is Firefly's current_debt, which isn't reported for past days; the dated balance is, so past
+  // A liability's debt is Firefly's debt_amount (see amountOwed), which isn't reported for past days; the dated balance is, so past
   // debts are the dated balance shifted by however much the two differ today.
   const shift = Object.fromEntries(own.filter(isLiab).map(a => [a.id, a.debt - Math.abs(a.balance)]));
   const total = (accts: Account[]) => {
@@ -49,8 +58,13 @@ export async function netWorthOn(days: string[]): Promise<NetWorthPoint[]> {
     : Promise.all([getAll('/accounts', { type: 'asset', date }), getAll('/accounts', { type: 'liabilities', date })])
       .then(([as, ls]) => ({ date, ...total([...as, ...ls].map(normAccount)) }))));
 }
-// The range switch for the Overview's net worth tile
-export const nwSeg = () => { const cur = nwMonths(); return html`<div class="seg mini">${htmlList(nwOptions(firstOpened()).map(m => html`<button type="button" class="${cur === m ? 'on' : ''}" data-onclick="App.nwRange(${m})">${tr(RANGES.find(r => r[0] === m)![1])}</button>`))}</div>`; };
+// The range control for the Overview's net worth tile: a small options button in the card's header, and under it (shut
+// until the button is pressed) a years box and an All time button
+export const nwGear = () => html`<button type="button" class="nw-gear" data-onclick="App.nwOpts(this)" aria-expanded="false" aria-label="Net worth options" title="Options"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>`;
+export const nwOptsForm = () => {
+  const all = nwAll();
+  return html`<form class="nwcust" hidden data-onsubmit="event.preventDefault();App.nwSet(this.yrs.value)"><input id="nw-yrs" name="yrs" type="number" inputmode="decimal" min="0.25" max="50" step="any" value="${all ? '' : +(nwMonths() / 12).toFixed(2)}" placeholder="Years" aria-label="Years of history"> <span class="sub-s">years</span> <button class="btn small primary">Set</button> <button type="button" class="btn small${all ? ' primary' : ''}" aria-pressed="${all}" data-onclick="App.nwRange(-1)">All time</button></form>`;
+};
 
 /* ---------- Time scrubber: drag along the tile's line and it goes back to that month ----------
    The big number and the line under it show that point, and a tip names the accounts that moved most since.
@@ -61,7 +75,7 @@ const label = (d: string) => fmtD(d, { month: 'short', year: 'numeric' });
 // The tile's line, with a guide and a knob on top that follow your finger
 export function nwLine(pts: NetWorthPoint[], color: string) {
   SCRUB = pts;
-  return html`<div class="nw-scrub" title="Drag to go back in time">${miniLine(pts.map(p => p.net), color, tr("Net worth over time"))}<i class="nw-guide"></i><i class="nw-knob" style="background:${color}"></i></div>`;
+  return html`<div class="nw-scrub" title="Drag to go back in time">${miniLine(pts.map(p => p.net), color, 'Net worth over time')}<i class="nw-guide"></i><i class="nw-knob" style="background:${color}"></i></div>`;
 }
 export const scrubIndex = (fx: number, xs: number[]) => xs.reduce((best, v, i) => Math.abs(v - fx) < Math.abs(xs[best] - fx) ? i : best, 0);
 // The accounts whose balance changed most between a point and today: [name, change]
@@ -86,12 +100,12 @@ function show(box: HTMLElement, i: number) {
   box.style.setProperty('--x', (fx * 100).toFixed(2) + '%'); box.style.setProperty('--ky', ky.toFixed(1) + 'px');
   const big = part(card, 'big'), sub = part(card, 'sub'), today = i === pts.length - 1, d = last.net - p.net;
   if (big) { big.textContent = money0(p.net); big.classList.toggle('negative', p.net < 0); }
-  if (sub) sub.innerHTML = String(today ? html`<strong>Today</strong>` : html`<strong>${label(p.date)}</strong> · <span class="${d >= 0 ? 'down' : 'up'}">${tr(d >= 0 ? "{amount} less than now" : "{amount} more than now", { amount: money0(Math.abs(d)) })}</span>`);
+  if (sub) sub.innerHTML = String(today ? html`<strong>Today</strong>` : html`<strong>${label(p.date)}</strong> · <span class="${d >= 0 ? 'down' : 'up'}">${money0(Math.abs(d))} ${d >= 0 ? 'less' : 'more'} than now</span>`);
   // Which accounts moved since then, in the tip above the line
   const names = Object.fromEntries((S.lists ? S.lists.accounts : []).map(a => [a.id, a.name]));
   const mv = today ? [] : movers(p.by || {}, last.by || {}, names), tip = el('tip');
   if (!mv.length) { tip.hidden = true; return; }
-  tip.textContent = tr('Since then') + '\n' + mv.map(([nm, x]) => nm + ' ' + (x >= 0 ? '+' : '−') + money0(Math.abs(x))).join('\n');
+  tip.textContent = 'Since then\n' + mv.map(([nm, x]) => nm + ' ' + (x >= 0 ? '+' : '−') + money0(Math.abs(x))).join('\n');
   tip.dataset.src = 'nw'; tip.hidden = false;
   // Above the tile, so it never covers the number you're reading (below it when the tile is at the top of the screen)
   const r = box.getBoundingClientRect(), c = card.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, at = r.left + r.width * fx;
@@ -101,8 +115,8 @@ function show(box: HTMLElement, i: number) {
 function settle(box: HTMLElement) {
   const card = box.closest<HTMLElement>('.nw'), p = SCRUB[cur]; if (!card) return;
   if (!p || cur === SCRUB.length - 1) return reset(card);
-  const [y, m] = monthOf(new Date(p.date + 'T12:00:00')), sub = part(card, 'sub');
-  if (sub) sub.insertAdjacentHTML('beforeend', String(html` <button type="button" class="link nw-open" data-onclick="App.nwOpen(${y},${m})">${tr("See {month} →", { month: monthRange(y, m).short })}</button>`));
+  const [y, m] = monthOf(parseIso(p.date)), sub = part(card, 'sub');
+  if (sub) sub.insertAdjacentHTML('beforeend', String(html` <button type="button" class="link nw-open" data-onclick="App.nwOpen(${y},${m})">See ${monthRange(y, m).short} →</button>`));
   // Hold that month while a mouse heads for the link, rather than scrubbing on the way there
   held = true;
   resetT = setTimeout(() => reset(card), 8000);
@@ -141,16 +155,30 @@ addEventListener('scroll', () => { const c = document.querySelector<HTMLElement>
 // Open the month of a point on the Overview: the whole page as it was then
 function nwOpen(y: number, m: number) { S.all = false; S.y = y; S.m = m; if (location.hash.replace(/^#\/?/, '') === '') App.reload(); else location.hash = '#/'; }
 function nwRange(m: number) {
-  LS.set('nwMonths', RANGES.some(r => r[0] === m) ? m : 12);
+  LS.set('nwMonths', m === ALL || validMonths(m) ? m : DEFAULT);
   PAGES.clear(); S.pageHtml = '';
   // Redraw only the Net worth tile; the whole page only if the tile isn't there (e.g. another page)
   if (!S.dashEdit && App.nwRedraw) App.nwRedraw().then(ok => { if (!ok) route(); }); else route();
+}
+// Free-form range: years typed in (0.25 to 50), kept as whole months
+function nwSet(years: string) {
+  const y = parseFloat(years), m = Math.round(y * 12);
+  if (!Number.isFinite(y) || !validMonths(m)) { toast('Enter 3 months to 50 years'); return; }
+  nwRange(m);
+}
+// Open or shut the options row under the card's header
+function nwOpts(b: HTMLElement) {
+  const f = b.closest('.nw')?.querySelector<HTMLElement>('.nwcust'); if (!f) return;
+  f.hidden = !f.hidden; b.setAttribute('aria-expanded', String(!f.hidden));
+  if (!f.hidden) f.querySelector<HTMLInputElement>('input')?.focus();
 }
 
 // The methods markup handlers call (see events.ts), added to App and to its type
 const methods = {
   netWorthHistory,
   nwRange,
+  nwSet,
+  nwOpts,
   nwOpen,
 };
 Object.assign(App, methods);

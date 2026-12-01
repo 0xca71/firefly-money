@@ -1,12 +1,11 @@
-import { tr } from './i18n';
 import { AuthError, PAGES, api, dropSavedCopies } from './api';
 import { SIGN_OUT_FAILED, migrateSavedPassword, rememberedSignIn, showLogin, signIn, signOut } from './auth';
 import { App, S, el, nowMonth } from './base';
 import { closeDrawer, toast, vt } from './dom';
 import { lists } from './lists';
 import { hashWith, route } from './router';
-import { applyCustom } from './themevars';
-import { THEMES, themeButtons } from './themepick';
+import { applyCustom, currentTheme } from './themevars';
+import { THEMES, themeButtons, rememberAccent } from './themepick';
 import { blankSplit, collectTx, newTx, renderTxForm } from '../features/txform';
 
 /* ================= Login / boot ================= */
@@ -16,11 +15,10 @@ el('loginForm').onsubmit = async ev => {
   const btn = (ev.target as HTMLElement).querySelector<HTMLButtonElement>('button[type=submit]')!;
   btn.disabled = true;
   try { await signIn(el<HTMLInputElement>('loginPw').value, el<HTMLInputElement>('loginRemember').checked); el<HTMLInputElement>('loginPw').value = ''; showApp(); }
-  catch (e) { el('loginErr').hidden = false; el('loginErr').textContent = tr((e as Error).message); }
+  catch (e) { el('loginErr').hidden = false; el('loginErr').textContent = (e as Error).message; }
   finally { btn.disabled = false; }
 };
 export { THEMES, themeButtons };
-function currentTheme() { return document.documentElement.getAttribute('data-theme') || 'auto'; }
 // The theme picker on the Settings page (the focus goes back to the chosen theme after it's redrawn)
 function drawThemes() {
   document.querySelectorAll('.tpick').forEach(t => {
@@ -31,6 +29,7 @@ function drawThemes() {
 }
 export function setTheme(k: string) {
   if (k === currentTheme()) return;
+  rememberAccent(currentTheme()); rememberAccent(k);
   const apply = () => {
     if (k === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', k);
     applyCustom(k);
@@ -60,7 +59,7 @@ document.addEventListener('click', e => {
   if (!/^https?:\/\//.test(href)) a.hidden = true;
 })();
 window.addEventListener('hashchange', () => { const instant = S.tabNav; S.tabNav = false; if (!el('app').hidden) route({ nav: true, instant }); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && el('drawer').classList.contains('open') && !el<HTMLDialogElement>('confirm').open) closeDrawer(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && el('drawer').classList.contains('open') && !el<HTMLDialogElement>('confirm').open) { e.preventDefault(); App.closeDrawerAsk ? App.closeDrawerAsk() : closeDrawer(); } });
 (async function boot() {
   await migrateSavedPassword();
   S.remember = rememberedSignIn(); S.signedIn = false;      // the saved flag only says how long to stay in: the server says whether you are

@@ -1,7 +1,6 @@
-import { tr } from '../core/i18n';
 import { type Html, html, htmlList } from '../core/html';
 import { getAll } from '../core/api';
-import { absDiff, App, arr, fmtD, fmtDate, fmtDay, fmtNum, isoDate, money, money0, sumDiff, todayIso } from '../core/base';
+import { absDiff, App, arr, fmtD, fmtDate, fmtDay, fmtNum, isoDate, money, money0, parseIso, sumDiff, todayIso } from '../core/base';
 import { toast } from '../core/dom';
 import { nameAvatar, normGroup } from '../core/feed';
 import { buzz } from '../core/haptics';
@@ -15,7 +14,7 @@ import { netOn } from './recap';
 /* ================= Year in Money =================
    A year told as a story, one full-screen card at a time, like Instagram's: what came in and went out, how much of a
    workday paid for your spending, your top category and places, your biggest month and purchase, days you spent
-   nothing, and how far your net worth moved. Tap the right side (or swipe left) for the next card, the left side for
+   nothing, and how far your net worth moved. Use the arrow buttons (or tap the right side, or swipe left) for the next card, the left side for
    the one before; hold to pause. #/year shows this year so far, #/year?y=2025 another. */
 export type YearSplit = { date: string, amount: number, payee: string, description: string };
 // Taking cash out of an account is money set aside to spend, not something bought: Firefly pays it to the "(cash)" account
@@ -28,7 +27,7 @@ export function yearStats(splits: YearSplit[], start: string, end: string) {
     const k = s.payee.trim().toLowerCase(), p = byPayee.get(k) || { name: s.payee.trim(), n: 0, v: 0 };
     p.n++; p.v += s.amount; byPayee.set(k, p);
     const d = s.date.slice(0, 10); byDay.set(d, (byDay.get(d) || 0) + s.amount);
-    byWd[new Date(d + 'T12:00:00').getDay()] += s.amount;
+    byWd[parseIso(d).getDay()] += s.amount;
   }
   const places = [...byPayee.values()].filter(p => p.name);
   const often = [...places].sort((a, b) => b.n - a.n || b.v - a.v)[0] || null;
@@ -69,51 +68,60 @@ VIEWS.year = async (r, paint) => {
   const cashOut = out.filter(isCashOut).reduce((a, s) => a + s.amount, 0);
   const splits: YearSplit[] = out.filter(s => !isCashOut(s)).map(s => ({ date: s.date, amount: s.amount, payee: s.destination_name || s.description, description: s.description }));
   const st = yearStats(splits, start, end);
-  const catRows = arr(cats).map(x => ({ name: x.name as string, v: absDiff(x) })).concat(sumDiff(noCat) ? [{ name: tr('Uncategorized'), v: sumDiff(noCat) }] : [])
+  const catRows = arr(cats).map(x => ({ name: x.name as string, v: absDiff(x) })).concat(sumDiff(noCat) ? [{ name: 'Uncategorized', v: sumDiff(noCat) }] : [])
     .filter(x => x.v > 0).sort((a, b) => b.v - a.v);
-  const span = done ? tr('the whole year') : fmtDay(start) + ' – ' + fmtDay(end);
+  const span = done ? 'the whole year' : fmtDay(start) + ' – ' + fmtDay(end);
 
   const cards: Html[] = [];
   const nav = html`<div class="st-years">${y > 1990 ? html`<a class="st-yr" href="#/year?y=${y - 1}">‹ ${y - 1}</a>` : ''}${y < thisY ? html`<a class="st-yr" href="#/year?y=${y + 1}">${y + 1} ›</a>` : ''}</div>`;
-  cards.push(card(html`${line(0, html`<div class="st-kick">Year in Money</div>`)}${line(1, html`<h1 class="st-big">${y}</h1>`)}${line(2, html`<p class="st-p">${done ? tr('Your year, told in a few cards.') : tr("Your year so far, {period}.", { period: span })}</p>`)}${line(3, html`<p class="st-hint">Tap to begin</p>`)}${line(4, nav)}`));
+  cards.push(card(html`${line(0, html`<div class="st-kick">Year in Money</div>`)}${line(1, html`<h1 class="st-big">${y}</h1>`)}${line(2, html`<p class="st-p">${done ? 'Your year, told in a few cards.' : 'Your year so far, ' + span + '.'}</p>`)}${line(3, html`<p class="st-hint">Tap to begin</p>`)}${line(4, nav)}`));
   if (!splits.length && !earned) {
-    cards.push(card(html`${line(0, html`<h2 class="st-h">Nothing here yet</h2>`)}${line(1, html`<p class="st-p">${tr("There are no transactions in {year}. Try another year.", { year: y })}</p>`)}${line(2, nav)}`));
+    cards.push(card(html`${line(0, html`<h2 class="st-h">Nothing here yet</h2>`)}${line(1, html`<p class="st-p">There are no transactions in ${y}. Try another year.</p>`)}${line(2, nav)}`));
   } else {
-    if (earned || spent) cards.push(card(html`${line(0, html`<div class="st-kick">In and out</div>`)}${earned ? line(1, html`<p class="st-p">You earned</p><div class="st-num">${count(earned)}</div>`) : ''}${line(2, html`<p class="st-p">and spent</p><div class="st-num">${count(spent)}</div>`)}${earned ? line(3, html`<p class="st-p">${kept >= 0 ? html`${tr("You kept {percent}% of it: {amount}.", { percent: Math.round(kept / earned * 100), amount: money0(kept) })}` : html`${tr("That’s {amount} more than came in.", { amount: money0(-kept) })}`}</p>`) : ''}${cashOut > 0 ? line(4, html`<p class="st-p" style="font-size:.8em;opacity:.7">${tr("Includes {amount} taken out as cash.", { amount: money0(cashOut) })}</p>`) : ''}`));
+    if (earned || spent) cards.push(card(html`${line(0, html`<div class="st-kick">In and out</div>`)}${earned ? line(1, html`<p class="st-p">You earned</p><div class="st-num">${count(earned)}</div>`) : ''}${line(2, html`<p class="st-p">and spent</p><div class="st-num">${count(spent)}</div>`)}${earned ? line(3, html`<p class="st-p">${kept >= 0 ? html`You kept <strong>${count(kept / earned * 100, 'pct')}</strong> of it: ${money0(kept)}.` : html`That’s ${money0(-kept)} more than came in.`}</p>`) : ''}${cashOut > 0 ? line(4, html`<p class="st-p" style="font-size:.8em;opacity:.7">Includes ${money0(cashOut)} taken out as cash.</p>`) : ''}`));
     if (earned > 0 && spent > 0) {
       const day = workHours() / 5, share = Math.min(1, spent / earned), hrs = share * day;
       const worked = workHours() * st.days / 7, paid = share * worked;
-      cards.push(card(html`${line(0, html`<div class="st-kick">Your workday</div>`)}${line(1, html`<p class="st-p">${tr("Of every {hours}-hour workday,", { hours: Math.round(day * 10) / 10 })}</p><div class="st-num">${count(Math.round(hrs * 10) / 10, 'int')}<small> hours</small></div><p class="st-p">${tr(share >= 1 ? 'and more went to what you bought.' : 'went to what you bought.')}</p>`)}${line(2, html`<div class="st-day" style="--p:${(share * 100).toFixed(1)}%"><i></i></div>`)}${line(3, html`<p class="st-p">${tr("That’s about {hours} hours of work, at {weekly} a week.", { hours: fmtNum(paid), weekly: workHours() })}</p>`)}`));
+      cards.push(card(html`${line(0, html`<div class="st-kick">Your workday</div>`)}${line(1, html`<p class="st-p">Of every ${Math.round(day * 10) / 10}-hour workday,</p><div class="st-num">${count(Math.round(hrs * 10) / 10, 'int')}<small> hours</small></div><p class="st-p">${share >= 1 ? 'and more went to what you bought.' : 'went to what you bought.'}</p>`)}${line(2, html`<div class="st-day" style="--p:${(share * 100).toFixed(1)}%"><i></i></div>`)}${line(3, html`<p class="st-p">That’s about <strong>${fmtNum(paid)} hours</strong> of work, at ${workHours()} a week.</p>`)}`));
     }
     if (catRows.length) {
       const c0 = catRows[0], max = c0.v;
-      cards.push(card(html`${line(0, html`<div class="st-kick">Top category</div>`)}${line(1, html`<h2 class="st-h">${c0.name}</h2><div class="st-num">${count(c0.v)}</div><p class="st-p">${tr("{percent}% of everything you spent", { percent: Math.round(c0.v / spent * 100) })}</p>`)}${line(2, html`<div class="st-bars">${htmlList(catRows.slice(0, 5).map((c, i) => html`<div class="st-bar" style="--w:${(c.v / max * 100).toFixed(1)}%;--j:${i}"><span>${c.name}</span><b class="num">${money0(c.v)}</b></div>`))}</div>`)}`));
+      cards.push(card(html`${line(0, html`<div class="st-kick">Top category</div>`)}${line(1, html`<h2 class="st-h">${c0.name}</h2><div class="st-num">${count(c0.v)}</div><p class="st-p">${Math.round(c0.v / spent * 100)}% of everything you spent</p>`)}${line(2, html`<div class="st-bars">${htmlList(catRows.slice(0, 5).map((c, i) => html`<div class="st-bar" style="--w:${(c.v / max * 100).toFixed(1)}%;--j:${i}"><span>${c.name}</span><b class="num">${money0(c.v)}</b></div>`))}</div>`)}`));
     }
-    if (st.often) cards.push(card(html`${line(0, html`<div class="st-kick">Your places</div>`)}${line(1, html`<p class="st-p">You went to</p><h2 class="st-h">${st.often.name}</h2><div class="st-num">${count(st.often.n, 'int')}<small> times</small></div><p class="st-p">${tr("{amount} in all", { amount: money0(st.often.v) })}</p>`)}${line(2, html`<div class="st-list">${htmlList(st.top.map(p => html`<div class="st-row">${nameAvatar(p.name, 'sm')}<span>${p.name}</span><b class="num">${money0(p.v)}</b></div>`))}</div>`)}`));
+    if (st.often) cards.push(card(html`${line(0, html`<div class="st-kick">Your places</div>`)}${line(1, html`<p class="st-p">You went to</p><h2 class="st-h">${st.often.name}</h2><div class="st-num">${count(st.often.n, 'int')}<small> times</small></div><p class="st-p">${money0(st.often.v)} in all</p>`)}${line(2, html`<div class="st-list">${htmlList(st.top.map(p => html`<div class="st-row">${nameAvatar(p.name, 'sm')}<span>${p.name}</span><b class="num">${money0(p.v)}</b></div>`))}</div>`)}`));
     const full = perMonth.map((v, i) => ({ v, i })).filter(m => m.v > 0);
     if (full.length >= 2) {
       const hi = full.reduce((a, b) => b.v > a.v ? b : a), done12 = full.filter(m => months[m.i].end < end || done), lo = done12.length >= 2 ? done12.reduce((a, b) => b.v < a.v ? b : a) : null;
       const name = (i: number) => fmtD(new Date(y, i, 1), { month: 'long' }), max = hi.v;
-      cards.push(card(html`${line(0, html`<div class="st-kick">Month by month</div>`)}${line(1, html`<h2 class="st-h">${name(hi.i)}</h2><p class="st-p">${tr("was your biggest month: {amount}", { amount: money0(hi.v) })}</p>`)}${line(2, html`<div class="st-months">${htmlList([...Array(12)].map((_, i) => { const v = perMonth[i] || 0; return html`<div class="${i === hi.i ? 'hi' : ''}${i >= perMonth.length ? ' fut' : ''}" style="--v:${(v / max * 100).toFixed(1)}%;--j:${i}"><i></i><span>${name(i)[0]}</span></div>`; }))}</div>`)}${lo && lo.i !== hi.i ? line(3, html`<p class="st-p">${tr("The calmest was {month}, at {amount}.", { month: name(lo.i), amount: money0(lo.v) })}</p>`) : ''}`));
+      cards.push(card(html`${line(0, html`<div class="st-kick">Month by month</div>`)}${line(1, html`<h2 class="st-h">${name(hi.i)}</h2><p class="st-p">was your biggest month: ${money0(hi.v)}</p>`)}${line(2, html`<div class="st-months">${htmlList([...Array(12)].map((_, i) => { const v = perMonth[i] || 0; return html`<div class="${i === hi.i ? 'hi' : ''}${i >= perMonth.length ? ' fut' : ''}" style="--v:${(v / max * 100).toFixed(1)}%;--j:${i}"><i></i><span>${name(i)[0]}</span></div>`; }))}</div>`)}${lo && lo.i !== hi.i ? line(3, html`<p class="st-p">The calmest was ${name(lo.i)}, at ${money0(lo.v)}.</p>`) : ''}`));
     }
-    if (st.biggest) cards.push(card(html`${line(0, html`<div class="st-kick">Biggest purchase</div>`)}${line(1, html`<div class="st-num">${count(st.biggest.amount)}</div><h2 class="st-h">${st.biggest.description}</h2><p class="st-p">${st.biggest.payee !== st.biggest.description ? st.biggest.payee + ', ' : ''}${fmtDate(st.biggest.date)}</p>`)}${line(2, html`<p class="st-p">${tr("One of {count} purchases, {amount} on average.", { count: fmtNum(st.count), amount: money((spent - cashOut) / Math.max(1, st.count)) })}</p>`)}`));
-    if (st.count) cards.push(card(html`${line(0, html`<div class="st-kick">Days off</div>`)}${line(1, html`<div class="st-num">${count(st.free, 'int')}</div><p class="st-p">days you didn’t buy a thing</p>`)}${st.streak >= 2 ? line(2, html`<p class="st-p">${tr("Your longest run was {count} days, up to {date}.", { count: st.streak, date: fmtDay(st.streakEnd) })}</p>`) : ''}${st.weekday ? line(3, html`<p class="st-p">${tr("You spend the most on {weekday}.", { weekday: tr(st.weekday) })}</p>`) : ''}`));
+    if (st.biggest) cards.push(card(html`${line(0, html`<div class="st-kick">Biggest purchase</div>`)}${line(1, html`<div class="st-num">${count(st.biggest.amount)}</div><h2 class="st-h">${st.biggest.description}</h2><p class="st-p">${st.biggest.payee !== st.biggest.description ? st.biggest.payee + ', ' : ''}${fmtDate(st.biggest.date)}</p>`)}${line(2, html`<p class="st-p">One of ${fmtNum(st.count)} purchases, ${money((spent - cashOut) / Math.max(1, st.count))} on average.</p>`)}`));
+    if (st.count) cards.push(card(html`${line(0, html`<div class="st-kick">Days off</div>`)}${line(1, html`<div class="st-num">${count(st.free, 'int')}</div><p class="st-p">days you didn’t buy a thing</p>`)}${st.streak >= 2 ? line(2, html`<p class="st-p">Your longest run was <strong>${st.streak} days</strong>, up to ${fmtDay(st.streakEnd)}.</p>`) : ''}${st.weekday ? line(3, html`<p class="st-p">You spend the most on <strong>${st.weekday}</strong>.</p>`) : ''}`));
     if (nwStart != null && nwEnd != null && (nwStart || nwEnd)) {
       const d = nwEnd - nwStart;
-      cards.push(card(html`${line(0, html`<div class="st-kick">Net worth</div>`)}${line(1, html`<p class="st-p">${tr(d >= 0 ? 'Up' : 'Down')}</p><div class="st-num">${d >= 0 ? '+' : '−'}${count(Math.abs(d))}</div>`)}${line(2, html`<p class="st-p">${tr("from {start} on Jan 1 to {end}{when}.", { start: money0(nwStart), end: money0(nwEnd), when: tr(done ? ' at the end of the year' : ' today') })}</p>`)}`));
+      cards.push(card(html`${line(0, html`<div class="st-kick">Net worth</div>`)}${line(1, html`<p class="st-p">${d >= 0 ? 'Up' : 'Down'}</p><div class="st-num">${d >= 0 ? '+' : '−'}${count(Math.abs(d))}</div>`)}${line(2, html`<p class="st-p">from ${money0(nwStart)} on Jan 1 to ${money0(nwEnd)}${done ? ' at the end of the year' : ' today'}.</p>`)}`));
     }
   }
-  cards.push(card(html`${line(0, html`<div class="st-kick">${tr(done ? 'That was' : 'So far')}</div>`)}${line(1, html`<h1 class="st-big">${y}</h1>`)}${line(2, html`<div class="st-btns"><button type="button" class="btn" data-onclick="App.yearShare()">Share</button><button type="button" class="btn" data-onclick="App.yearPlay(0)">Watch again</button><button type="button" class="btn primary" data-onclick="App.yearClose()">Done</button></div>`)}${line(3, nav)}`));
-  SHARE = [tr("{year} in Money{sofar}", { year: y, sofar: done ? '' : tr(' (so far)') }), earned ? tr("Earned {earned}, spent {spent}{kept}", { earned: money0(earned), spent: money0(spent), kept: earned > 0 ? tr(', kept {percent}%', { percent: Math.round(kept / earned * 100) }) : '' }) : tr("Spent {amount}", { amount: money0(spent) }),
-    catRows[0] ? tr("Top category: {name}", { name: catRows[0].name }) : '', st.often ? tr("Most visited: {name} ({count} times)", { name: st.often.name, count: st.often.n }) : '', st.count ? tr("{count} no-spend days", { count: st.free }) : ''].filter(Boolean).join('\n');
-  paint(html`<div class="story" id="story" role="dialog" aria-label="${tr("{year} in Money", { year: y })}"><div class="st-prog">${htmlList(cards.map(() => html`<i><b></b></i>`))}</div><button type="button" class="st-x" aria-label="Close" data-onclick="App.yearClose()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button><div class="st-deck">${htmlList(cards)}</div></div>`);
+  cards.push(card(html`${line(0, html`<div class="st-kick">${done ? 'That was' : 'So far'}</div>`)}${line(1, html`<h1 class="st-big">${y}</h1>`)}${line(2, html`<div class="st-btns"><button type="button" class="btn" data-onclick="App.yearShare()">Share</button><button type="button" class="btn" data-onclick="App.yearPlay(0)">Watch again</button><button type="button" class="btn primary" data-onclick="App.yearClose()">Done</button></div>`)}${line(3, nav)}`));
+  SHARE = [y + ' in Money' + (done ? '' : ' (so far)'), earned ? 'Earned ' + money0(earned) + ', spent ' + money0(spent) + (earned > 0 ? ', kept ' + Math.round(kept / earned * 100) + '%' : '') : 'Spent ' + money0(spent),
+    catRows[0] ? 'Top category: ' + catRows[0].name : '', st.often ? 'Most visited: ' + st.often.name + ' (' + st.often.n + ' times)' : '', st.count ? st.free + ' no-spend days' : ''].filter(Boolean).join('\n');
+  paint(html`<div class="story" id="story" role="dialog" aria-label="${y} in Money"><div class="st-prog">${htmlList(cards.map(() => html`<i><b></b></i>`))}</div><button type="button" class="st-x" aria-label="Close" data-onclick="App.yearClose()"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button><button type="button" class="st-x st-pp" aria-label="Pause" aria-pressed="false" data-onclick="App.yearPause(this)"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="4" y="3" width="3" height="10" rx="1"/><rect x="9" y="3" width="3" height="10" rx="1"/></svg></button><div class="st-nav"><button type="button" class="st-x st-prev" aria-label="Previous card" data-onclick="App.yearStep(-1)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button><button type="button" class="st-x st-next" aria-label="Next card" data-onclick="App.yearStep(1)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button></div><div class="st-deck">${htmlList(cards)}</div></div>`);
   play(0);
+  const sy = story(); if (sy) { sy.setAttribute('aria-modal', 'true'); sy.tabIndex = -1; sy.focus({ preventScroll: true }); }     // a screen reader lands in the story
 };
 
 /* ---------- Playing the story ---------- */
 let at = 0, SHARE = '', timer: ReturnType<typeof setTimeout> | undefined, raf = 0;
 const STEP = 6500, still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const story = () => document.getElementById('story');
+const autoplay = (s: HTMLElement) => !still() && !s.classList.contains('manual');
+// The Pause button: stops the cards advancing by themselves (and starts them again), for anyone who reads slowly or can't hold the deck
+function yearPause(b: HTMLElement) {
+  const s = story(); if (!s) return;
+  const on = !s.classList.toggle('manual') ? false : true;
+  pause(on); b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', on ? 'Play' : 'Pause');
+  b.innerHTML = on ? '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 3l8 5-8 5z"/></svg>' : '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="4" y="3" width="3" height="10" rx="1"/><rect x="9" y="3" width="3" height="10" rx="1"/></svg>';
+}
 function play(i: number) {
   const s = story(); if (!s) return;
   const cs = s.querySelectorAll<HTMLElement>('.st-card'), bars = s.querySelectorAll<HTMLElement>('.st-prog i');
@@ -123,7 +131,7 @@ function play(i: number) {
   s.classList.remove('paused');
   countUp(cs[at]);
   clearTimeout(timer);
-  if (at < cs.length - 1) timer = setTimeout(() => play(at + 1), STEP);
+  if (at < cs.length - 1) { if (autoplay(s)) timer = setTimeout(() => play(at + 1), STEP); }     // with reduced motion, or after Pause, the cards wait for you
   else bars[at].className = 'done';
 }
 function countUp(c: HTMLElement) {
@@ -141,7 +149,7 @@ function pause(on: boolean) {
   const s = story(); if (!s) return;
   s.classList.toggle('paused', on);
   if (on) clearTimeout(timer);
-  else { const n = s.querySelectorAll('.st-card').length; if (at < n - 1) timer = setTimeout(() => play(at + 1), STEP / 2); }
+  else { const n = s.querySelectorAll('.st-card').length; if (at < n - 1 && autoplay(s)) timer = setTimeout(() => play(at + 1), STEP / 2); }
 }
 // Tap, swipe and hold, on the deck (not its buttons and links)
 let down: { x: number, y: number, t: number } | null = null;
@@ -160,7 +168,7 @@ document.addEventListener('pointerup', e => {
 document.addEventListener('pointercancel', () => { if (down) { down = null; pause(false); } });
 document.addEventListener('keydown', e => {
   if (!story()) return;
-  if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); play(at + 1); }
+  if (e.key === 'ArrowRight' || (e.key === ' ' && !(e.target as Element).closest('button, a, input'))) { e.preventDefault(); play(at + 1); }   // Space still presses Close and Share
   if (e.key === 'ArrowLeft') { e.preventDefault(); play(at - 1); }
   if (e.key === 'Escape') yearClose();
 });
@@ -169,15 +177,16 @@ addEventListener('hashchange', () => { if (parseHash().name !== 'year') { clearT
 // Back to the page you came from, or the Overview when the story was opened straight from a link
 function yearClose() { clearTimeout(timer); if ((history.state && history.state.n || 0) > 1) history.back(); else location.hash = '#/'; }
 function yearPlay(i: number) { play(i); }
+function yearStep(d: number) { buzz(5); play(at + d); }
 async function yearShare() {
   try {
     if (navigator.share) { await navigator.share({ title: SHARE.split('\n')[0], text: SHARE }); return; }
-    await navigator.clipboard.writeText(SHARE); toast(tr('Copied your year'));
+    await navigator.clipboard.writeText(SHARE); toast('Copied your year');
   } catch (e) { /* closed the share sheet */ }
 }
 
 // The methods markup handlers call (see events.ts), added to App and to its type
-const methods = { yearClose, yearPlay, yearShare };
+const methods = { yearClose, yearPause, yearPlay, yearShare, yearStep };
 Object.assign(App, methods);
 type Methods = typeof methods;
 declare module '../core/base' { interface AppApi extends Methods {} }

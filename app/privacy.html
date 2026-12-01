@@ -7,7 +7,6 @@
 <meta name="description" content="What Money stores, what it sends, and to whom.">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#22221f">
-<script src="/assets/js/static.js" defer></script>
 <style>
   :root { color-scheme: light dark; }
   body { margin: 0; padding: 32px 20px 56px; font: 16px/1.6 system-ui, -apple-system, sans-serif; background: #f4f3ef; color: #1c1c1e; }
@@ -22,7 +21,7 @@
 </style>
 </head>
 <body>
-<main data-static-page>
+<main>
   <a class="back" href="/">← Back to Money</a>
   <h1>Privacy</h1>
   <p>Money is a self-hosted dashboard for your own Firefly III. There is no Money company server, no account with us and no tracking.</p>
@@ -41,10 +40,12 @@
   <ul>
     <li>Payee logos are fetched by your server from DuckDuckGo's icon service. They are cached, and your browser never contacts it.</li>
     <li>Map pictures come from OpenStreetMap, and optional store lookups from Overpass, also through your server.</li>
+    <li>Exchange rates, only when an account is in another currency, are fetched by your server from Frankfurter or open.er-api.com. Only currency codes are sent, never amounts, and your browser never contacts them.</li>
     <li>No analytics, advertising or third-party scripts run in the app.</li>
   </ul>
   <h2>Contact</h2>
   <p>Questions or problems: <a href="https://github.com/Muffy0906/firefly-money/issues">github.com/Muffy0906/firefly-money/issues</a>. Money is open source under the MIT License.</p>
 </main>
+<script src="/assets/js/static.js" defer></script>
 </body>
 </html>

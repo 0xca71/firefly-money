@@ -1,7 +1,6 @@
-import { setDocumentLanguage } from './core/i18n';
 import { applyCustom } from './core/themevars';
-
-setDocumentLanguage();
+import { langPref, migrateLanguage } from './core/language';
+import './core/sky';
 
 /* Runs in <head>, before the stylesheet applies, so the first paint already has the right shell and theme. */
 // Inside the iPhone app (or installed to the Home Screen): use the app-style shell.
@@ -16,6 +15,10 @@ setDocumentLanguage();
 })();
 // Used Money on this device before? Checked before anything writes, so What's new can tell an update from a new install
 (function () { try { window.MONEY_RETURNING = Object.keys(localStorage).some(function (k) { return k.indexOf('money') === 0; }); } catch (e) {} })();
+// Load only the selected catalog before app.js runs. The demo lives under a subpath.
+migrateLanguage();
+const lang = langPref();
+if (lang !== 'en') document.write(`<script src="assets/js/${lang}.js"></script>`);
 // The sidebar folded down to its icons (Collapse sidebar), before the first paint so the page doesn't jump
 (function () { try { if (localStorage.getItem('money.sideMini') === 'true') document.documentElement.classList.add('side-mini'); } catch (e) {} })();
 (function () { try { var t = localStorage.getItem('moneyTheme'); if (t && t !== 'auto') document.documentElement.setAttribute('data-theme', t); applyCustom(); } catch (e) {} })();

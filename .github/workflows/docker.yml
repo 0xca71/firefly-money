@@ -1,11 +1,10 @@
 # Builds the Docker image and publishes it to GitHub Container Registry (ghcr.io)
-# on every push to main and for version tags. During i18n development, pushes
-# to feat/i18n-en-zh-cn publish a branch-tagged image for DSM smoke testing.
-# Pull requests only build (no publish); all images are linux/amd64 only.
+# on pushes to main and version tags. The sync branch also publishes an amd64
+# preview for DSM. Pull requests build without publishing.
 name: Docker image
 on:
   push:
-    branches: [main, feat/i18n-en-zh-cn]
+    branches: [main, feat/i18n-en-zh-cn, sync/v2.8.1-zh]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:

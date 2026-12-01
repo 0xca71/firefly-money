@@ -1,6 +1,6 @@
-import { tr } from '../core/i18n';
 import { html, htmlList } from '../core/html';
 import { App, S, el } from '../core/base';
+import { LS } from '../core/helpers';
 import type { RouteInfo } from '../core/router';
 import { openDrawer } from '../core/dom';
 import { selChanged } from './bulk';
@@ -29,7 +29,7 @@ document.addEventListener('keydown', e => {
   e.preventDefault(); e.stopImmediatePropagation(); editTx(tr.dataset.gid!);
 });
 document.addEventListener('keydown', e => {
-  if (el('app').hidden || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (el('app').hidden || typing(e) || e.metaKey || e.ctrlKey || e.altKey || LS.get('keys', true) === false) return;      // one-letter keys can be switched off (Settings → Appearance)
   if (el('drawer').classList.contains('open') || !el('palette').hidden || el<HTMLDialogElement>('confirm').open || !el('pickpop').hidden) return;
   const k = e.key;
   if (k === 'p' || k === 'P') { e.preventDefault(); return togglePrivacy(); }
@@ -46,7 +46,7 @@ document.addEventListener('keydown', e => {
 function shortcutsSheet() {
   const rows = [['N', 'New transaction'], ['⌘/Ctrl K', 'Search everything'], ['/', 'Search transactions'], ['J / K', 'Next / previous transaction'], ['Enter', 'Open the selected transaction'],
     ['C', 'Change its category'], ['B', 'Change its budget'], ['X', 'Select it for bulk edit'], ['P', 'Hide or show amounts'], ['[', 'Collapse or expand the sidebar'], ['Esc', 'Close / clear']];
-  openDrawer(tr('Keyboard shortcuts'), html`<div class="list">${htmlList(rows.map(([a, b]) => html`<div class="row"><span class="name">${tr(b)}</span><kbd>${a}</kbd></div>`))}</div>`);
+  openDrawer('Keyboard shortcuts', html`<div class="list">${htmlList(rows.map(([a, b]) => html`<div class="row"><span class="name">${b}</span><kbd>${a}</kbd></div>`))}</div>`);
 }
 
 /* ---------- After each page paint ---------- */

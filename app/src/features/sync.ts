@@ -1,4 +1,3 @@
-import { tr } from '../core/i18n';
 import { AuthError, PAGES, api, type ApiError } from '../core/api';
 import { showLogin } from '../core/auth';
 import { App, S } from '../core/base';
@@ -8,8 +7,9 @@ import { applyCustom } from '../core/themevars';
 
 /* ---------- Settings that follow you between devices ----------
    The Overview layout and the choices below are kept in one Firefly user preference, so every device signed in to
-   the same Firefly sees them. Your colours for each theme follow too; the theme itself, hide amounts and density stay with each device. The latest change wins. */
-export const SYNCED = ['dash', 'insightsHidden', 'fcExclude', 'skipOneOffs', 'fcBuffer', 'fcDays', 'fcAccount', 'fcWhatIf', 'loanPlan', 'subsHidden', 'nwYears', 'nwMonths', 'logos', 'logoSites', 'reviewedAt', 'reviewed', 'cycleDay', 'budgetAlert', 'drafts', 'fcLog', 'savedReports', 'xferSkip', 'themeCustom', 'workLens', 'workHours', 'workRate', 'pageOpts', 'locale', 'stores', 'storeOsm'];
+   the same Firefly sees them. Your colours for each theme follow too; the theme itself, interface language, hide amounts
+   and density stay with each device. The latest change wins. */
+export const SYNCED = ['dash', 'insightsHidden', 'fcExclude', 'skipOneOffs', 'hideInactive', 'billsAll', 'fcBuffer', 'fcDays', 'fcAccount', 'fcWhatIf', 'loanPlan', 'subsHidden', 'nwYears', 'nwMonths', 'logos', 'logoSites', 'reviewedAt', 'reviewed', 'cycleDay', 'budgetAlert', 'drafts', 'fcLog', 'savedReports', 'xferSkip', 'themeCustom', 'workLens', 'workHours', 'workRate', 'workSkip', 'pageOpts', 'locale', 'habits', 'scorecard', 'scorecardPage', 'stores', 'storeOsm', 'mostUsed'];
 const PREF = 'money_settings';
 let timer: any = 0, applying = false, pulledAt = 0;
 const syncOn = () => S.signedIn && !LS.get('syncOff', false);
@@ -32,7 +32,7 @@ async function pushPrefs() {
     try { await api('/preferences/' + PREF, { method: 'PUT', body: { data }, keepCache: true }); }
     catch (e) { if (e instanceof AuthError || (e as ApiError).status === 401) throw e; await api('/preferences', { method: 'POST', body: { name: PREF, data }, keepCache: true }); }
     LS.set('syncAt', t); LS.set('syncDirty', 0); S.syncError = '';
-  } catch (e) { if (e instanceof AuthError) return void showLogin(e.message); S.syncError = (e as Error).message || tr('Firefly didn’t accept the settings.'); }
+  } catch (e) { if (e instanceof AuthError) return void showLogin(e.message); S.syncError = (e as Error).message || 'Firefly didn’t accept the settings.'; }
 }
 // Fetch the saved settings: newer than this device's → use them; this device has unsaved changes → send those
 async function syncPrefs() {

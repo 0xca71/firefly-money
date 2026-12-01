@@ -14,9 +14,9 @@ describe('bundled variable font', () => {
     expect(css).not.toMatch(/fonts\.(googleapis|gstatic)\.com|@import url\(/);
     expect(readFileSync('app/index.html', 'utf8')).toContain('<link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>');
   });
-  it('keeps numbers tabular and labels no smaller than 10.5px', () => {
+  it('keeps numbers tabular and labels no smaller than 11px', () => {
     expect(block).toMatch(/\.num \{ font-variant-numeric: tabular-nums/);
-    expect(block).toContain('.eyebrow { font-size: 11px;');
+    expect(block).toContain('.eyebrow { font-size: var(--fs-2xs);');
   });
   it('is copied into the demo build', () => {
     expect(readFileSync('build.mjs', 'utf8')).toContain("cpSync('app/assets/fonts', 'site/assets/fonts'");
@@ -31,6 +31,17 @@ describe('elevation scale', () => {
   });
 });
 
+describe('spring sheets', () => {
+  it('settles the drawer without overshoot and nothing overshoots', () => {
+    expect(block).toMatch(/--ease-settle: linear\(0, [^)]*1\)/);
+    expect(block).not.toMatch(/--ease-settle: linear\([^)]*1\.0\d/);
+    expect(block).toMatch(/@media \(max-width: 700px\) \{ \.drawer \{ transition-timing-function: var\(--ease-spring\)/);
+    expect(block).toMatch(/\.drawer \{ transition-duration: \.3s/);
+  });
+  it('still stops all motion when reduced motion is asked for', () => {
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{ \*, \*::before, \*::after \{ animation: none !important; transition: none !important; \} \}/);
+  });
+});
 
 describe('chart scrubbing', () => {
   it('picks the nearest point to the finger', () => {

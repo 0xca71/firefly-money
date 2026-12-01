@@ -1,7 +1,6 @@
-import { tr } from '../core/i18n';
 import { type Html, html, htmlList } from '../core/html';
 import { api, getAll } from '../core/api';
-import { App, S, arr, el, fmtDay, money, money0 } from '../core/base';
+import { App, S, arr, el, fmtDay, money, money0, moneyIn } from '../core/base';
 import { NAV, closeDrawer } from '../core/dom';
 import { normGroup, payeeOf, signed } from '../core/feed';
 import { LS } from '../core/helpers';
@@ -21,7 +20,7 @@ const PAGE_KEYS: Record<string, string> = {
   '': 'home dashboard summary net worth', forecast: 'future cash flow safe to spend what if scenarios', transactions: 'activity spending history expenses income transfers',
   places: 'stores pin map locations suggestions to do', inbox: 'uncategorized categorize sort', review: 'new imported check', unusual: 'anomalies duplicate double charged odd spike merchants payees trends rising falling new', accounts: 'banks balances checking savings credit cards', loans: 'debt payoff mortgage interest',
   budgets: 'limits spending plan', categories: 'tags labels', bills: 'subscriptions due calendar', recurring: 'repeating scheduled automatic',
-  piggy: 'savings goals', rules: 'automation auto categorize', recap: 'month summary', year: 'wrapped year review annual story recap', timeline: 'history past months net worth over time story milestones scroll back', ask: 'question how much', map: 'places locations',
+  piggy: 'savings goals', rules: 'automation auto categorize', recap: 'month summary', scorecard: 'grades ratings personality habits score share report card', year: 'wrapped year review annual story recap', timeline: 'history past months net worth over time story milestones scroll back', ask: 'question how much', map: 'places locations',
   reports: 'charts compare year csv sankey', settings: 'preferences options',
 };
 // Settings: [label, extra words, where on the Settings page: a group (#set-…) or a folded section (data-k), which opens]
@@ -29,7 +28,7 @@ const SETTINGS: [string, string, string][] = [
   ['Month start day (payday)', 'cycle pay period month starts budget period', '#set-months'],
   ['Budget warning', 'alert warn threshold 80% percent budget full', '#set-months'],
   ['Appearance', 'theme dark light color look', '#set-look'],
-  ['Interface language', 'language chinese english 中文 简体中文 界面语言', '#set-look'],
+  ['Language', 'language idioma sprache spanish español german deutsch english interface translation', '#set-look'],
   ['Number & date format', 'locale region language format currency decimal comma date week monday sunday euro', '#set-look'],
   ['Customize theme colors', 'theme color colour background accent liquid glass frosted blur tint frost glow light custom scene background wallpaper photo', 'theme-custom'],
   ['Payee and bank logos', 'logos icons images duckduckgo merchant', '#set-look'],
@@ -58,7 +57,7 @@ async function extras() {
   if (extra && Date.now() - extra.at < 300000) return extra.items;
   const [piggies, recs] = await Promise.all([getAll('/piggy-banks').catch(() => []), getAll('/recurrences').catch(() => [])]);
   const items: PalItem[] = [];
-  piggies.map(normPiggy).forEach(p => items.push({ label: p.name, kind: 'Piggy bank', sub: p.target ? tr('{amount} of {target}', { amount: money0(p.current), target: money0(p.target) }) : tr('{amount} saved', { amount: money0(p.current) }), go: '#/piggy' }));
+  piggies.map(normPiggy).forEach(p => items.push({ label: p.name, kind: 'Piggy bank', sub: money0(p.current) + (p.target ? ' of ' + money0(p.target) : ' saved'), go: '#/piggy' }));
   recs.forEach(x => items.push({ label: x.attributes.title, kind: 'Recurring', keys: x.attributes.description || '', go: '#/recurring', low: true }));
   extra = { at: Date.now(), items };
   return items;
@@ -75,12 +74,14 @@ function baseItems(): PalItem[] {
     { label: 'Hours of work: show what purchases cost in hours', kind: 'Setting', keys: 'settings lens wage hourly time', run: () => App.toggleWorkLens(!LS.get('workLens', false)) },
     { label: 'Compact view', kind: 'Setting', keys: 'settings density compact spacing', run: () => App.toggleDensity() },
     { label: 'Sign out', kind: 'Setting', keys: 'log out', run: () => App.signOut() });
-  THEMES.forEach(([k, label]) => items.push({ label: tr('Theme: {name}', { name: tr(label) }), kind: 'Setting', keys: 'settings appearance dark light color Theme: ' + label, run: () => setTheme(k) }));
+  THEMES.forEach(([k, label]) => items.push({ label: 'Theme: ' + label, kind: 'Setting', keys: 'settings appearance dark light color', run: () => setTheme(k) }));
   drafts().forEach(d => items.push({ label: draftLabel(d), kind: 'Draft', keys: 'draft unfinished', run: () => App.openDraft(d.id) }));
   if (S.rules) Object.entries<any>(S.rules).forEach(([id, r]) => items.push({ label: r.title, kind: 'Rule', run: () => { location.hash = '#/rules'; setTimeout(() => App.ruleForm(id), 500); }, low: true }));
   return items;
 }
+let palOpener: HTMLElement | null = null;
 export async function openPalette() {
+  const was = document.activeElement; palOpener = was instanceof HTMLElement && was !== document.body && !was.closest('#palette') ? was : palOpener;
   closeDrawer();
   const q = el<HTMLInputElement>('palQ');
   clearTimeout(palOut); el('palette').classList.remove('out');
@@ -91,7 +92,7 @@ export async function openPalette() {
   if (el('palette').hidden) return;
   const items = baseItems();
   if (L) {
-    L.accounts.filter(a => a.active && (isAsset(a) || isLiab(a))).forEach(a => items.push({ label: a.name, kind: isCard(a) ? 'Credit card' : isLiab(a) ? 'Loan' : 'Account', sub: isLiab(a) ? tr('{amount} owed', { amount: money(a.debt) }) : money(a.balance), keys: a.number, go: '#/account/' + a.id }));
+    L.accounts.filter(a => a.active && (isAsset(a) || isLiab(a))).forEach(a => items.push({ label: a.name, kind: isCard(a) ? 'Credit card' : isLiab(a) ? 'Loan' : 'Account', sub: isLiab(a) ? moneyIn((a.nat || a).debt, a.currency) + ' owed' : moneyIn((a.nat || a).balance, a.currency), keys: a.number, go: '#/account/' + a.id }));
     L.budgets.filter(b => b.active).forEach(b => items.push({ label: b.name, kind: 'Budget', keys: b.notes, go: '#/transactions?budget=' + b.id }));
     L.categories.forEach(c => items.push({ label: c.name, kind: 'Category', keys: c.notes, go: '#/transactions?category=' + c.id }));
     L.tags.forEach(t => items.push({ label: t.name, kind: 'Tag', go: '#/transactions?tag=' + t.id }));
@@ -111,18 +112,10 @@ function score(label: string, q: string) {
   return j === q.length && q.length > 1 && !q.includes(' ') ? 20 : 0;
 }
 // Every word typed must match the label or the item's extra words; "export csv" → Export data
-function labelFor(it: PalItem): string {
-  if (it.kind === 'Page' || it.kind === 'Action' || it.kind === 'Setting') return tr(it.label);
-  if (it.kind === 'Ask' || it.kind === 'Search') {
-    const params = new URLSearchParams(it.go?.split('?')[1] || '');
-    return tr(it.kind === 'Ask' ? 'Ask: {query}' : 'Search all transactions for “{query}”', { query: params.get(it.kind === 'Ask' ? 'q' : 'search') || '' });
-  }
-  return it.label;
-}
 function itemScore(it: PalItem, q: string) {
   if (!q) return 1;
-  const whole = Math.max(score(it.label, q), score(labelFor(it), q)); if (whole) return whole;
-  const hay = (it.label + ' ' + labelFor(it) + ' ' + it.kind + ' ' + tr(it.kind) + ' ' + (it.keys || '')).toLowerCase(), words = q.split(/\s+/);
+  const whole = score(it.label, q); if (whole) return whole;
+  const hay = (it.label + ' ' + it.kind + ' ' + (it.keys || '')).toLowerCase(), words = q.split(/\s+/);
   return words.every(w => hay.includes(w)) ? 30 - words.length : 0;
 }
 
@@ -165,7 +158,7 @@ function palFilter(keepIdx?: boolean) {
   const prev = keepIdx === true ? palShown[palIdx] : null;
   let shown: PalItem[];
   if (!q) {
-    const rec: PalItem[] = recents().map(r => ({ ...r, sub: tr('Recent') }));
+    const rec: PalItem[] = recents().map(r => ({ ...r, sub: 'Recent' }));
     shown = rec.concat(palItems.filter(it => it.kind === 'Page' || it.kind === 'Action').filter(it => !rec.some(r => r.go === it.go && r.label === it.label)));
   } else {
     shown = palItems.map(it => ({ it, s: itemScore(it, q) - (it.low && q.length < 3 ? 50 : 0) })).filter(x => x.s > 0)
@@ -181,22 +174,23 @@ function palFilter(keepIdx?: boolean) {
   palIdx = at >= 0 ? at : 0; drawPal();
 }
 function itemHtml(it: PalItem, i: number): Html {
-  const right = it.tx ? html`<span class="num ${it.amt! < 0 ? 'neg' : it.amt! > 0 ? 'pos' : 'neutral'}">${it.amt! > 0 ? '+' : ''}${money(it.amt!)}</span>` : html`<span class="k">${tr(it.kind)}</span>`;
-  return html`<div class="pal-item${i === palIdx ? ' on' : ''}" role="option" data-i="${i}" data-onmousemove="App.palHover(${i})" data-onclick="App.palRun(${i})"><span class="pal-main"><span class="pal-l">${labelFor(it)}</span>${it.sub ? html`<span class="pal-sub">${it.sub}</span>` : ''}</span>${right}</div>`;
+  const right = it.tx ? html`<span class="num ${it.amt! < 0 ? 'neg' : it.amt! > 0 ? 'pos' : 'neutral'}">${it.amt! > 0 ? '+' : ''}${money(it.amt!)}</span>` : html`<span class="k">${it.kind}</span>`;
+  return html`<div class="pal-item${i === palIdx ? ' on' : ''}" role="option" id="palopt${i}" aria-selected="${i === palIdx ? 'true' : 'false'}" data-i="${i}" data-onmousemove="App.palHover(${i})" data-onclick="App.palRun(${i})"><span class="pal-main"><span class="pal-l">${it.label}</span>${it.sub ? html`<span class="pal-sub">${it.sub}</span>` : ''}</span>${right}</div>`;
 }
 function drawPal() {
   const q = el<HTMLInputElement>('palQ').value.trim();
   const parts: Html[] = [];
   let lastGroup = '';
   palShown.forEach((it, i) => {
-    const group = !q ? (it.sub === tr('Recent') ? 'Recent' : 'Go to') : it.tx ? 'Transactions' : it.kind === 'Search' ? '' : 'Top results';
-    if (group && group !== lastGroup) parts.push(html`<div class="pal-h">${tr(group)}</div>`);
+    const group = !q ? (it.sub === 'Recent' ? 'Recent' : 'Go to') : it.tx ? 'Transactions' : it.kind === 'Search' ? '' : 'Top results';
+    if (group && group !== lastGroup) parts.push(html`<div class="pal-h">${group}</div>`);
     if (group) lastGroup = group;
     if (q && it.kind === 'Search' && txBusy) parts.push(html`<div class="pal-h">Transactions</div><div class="pal-item pal-wait"><span class="neutral"><span class="spin"></span>Searching transactions…</span></div>`);
     parts.push(itemHtml(it, i));
   });
   el('palList').innerHTML = String(htmlList(parts));
   const on = el('palList').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  const qi = el<HTMLInputElement>('palQ'); if (on) qi.setAttribute('aria-activedescendant', on.id); else qi.removeAttribute('aria-activedescendant');   // a screen reader follows the highlighted result
 }
 function palHover(i: number) { if (i !== palIdx) { palIdx = i; drawPal(); } }
 function palKey(e: KeyboardEvent) {
@@ -231,7 +225,7 @@ let palOut: ReturnType<typeof setTimeout> | undefined;
 function closePalette() {
   const p = el('palette'); if (p.hidden) return;
   clearTimeout(txTimer); document.documentElement.classList.remove('pal-open');
-  if (p.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();     // the keyboard goes with it
+  if (p.contains(document.activeElement)) { (document.activeElement as HTMLElement).blur(); if (palOpener && palOpener.isConnected && palOpener.matches('a,button,[tabindex]')) palOpener.focus({ preventScroll: true }); }     // the keyboard goes with it, and focus goes back to what opened the search
   const hide = () => { p.hidden = true; p.classList.remove('out'); };
   if (getComputedStyle(p).animationName === 'none') return hide();
   p.classList.add('out'); clearTimeout(palOut); palOut = setTimeout(hide, 140);

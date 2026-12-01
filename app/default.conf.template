@@ -6,14 +6,21 @@ js_set $money_session session.check;
 js_set $money_renew session.renew;
 # Apple Pay auto-logging (app/ingest.js)
 js_import ingest from ingest.js;
+# Most-used pages (app/pages.js): counts shared by the workers, saved to MONEY_DATA (default /data)
+js_import pages from pages.js;
+js_shared_dict_zone zone=money_pages:64k type=number;
 
-# Rate limits, per client address. Sign-in attempts: 10 a minute, after a first 5 straight away. API calls:
+# Rate limits, per client address. Sign-in attempts: 6 a minute. API calls:
 # 50 a second with room for bursts of 500, far more than the app sends, so it only stops floods. Behind a
 # reverse proxy every client shares the proxy's address, so these limits are shared too.
-limit_req_zone $binary_remote_addr zone=signin:1m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=signin:1m rate=6r/m;
 limit_req_zone $binary_remote_addr zone=api:2m rate=50r/s;
+# Logos, map tiles and place lookups need no sign-in and are fetched from other servers: their own slower limit, so an open install can't be used as a relay
+limit_req_zone $binary_remote_addr zone=relay:2m rate=15r/s;
 # Payments from the Apple Pay shortcut: 20 a minute is plenty for real taps and stops anyone guessing the key.
 limit_req_zone $binary_remote_addr zone=ingest:1m rate=20r/m;
+# Page visits (a few a minute in real use)
+limit_req_zone $binary_remote_addr zone=pages:1m rate=60r/m;
 limit_req_status 429;
 
 # The page links the stylesheet and scripts with ?v=<build version>, and each build gets a new
@@ -42,7 +49,7 @@ server {
     # Installable app: manifest, icon and a service worker that keeps the app's own files (never your Firefly data)
     location = /manifest.webmanifest { default_type application/manifest+json; return 200 '{"name":"Money","short_name":"Money","start_url":"/","scope":"/","display":"standalone","background_color":"#161618","theme_color":"#161618","icons":[{"src":"/assets/icons/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"/assets/icons/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},{"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"},{"src":"/icon.svg","sizes":"512x512","type":"image/svg+xml","purpose":"maskable"}]}'; }
     location = /icon.svg { default_type image/svg+xml; add_header Cache-Control "max-age=86400"; return 200 '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180"><rect width="180" height="180" rx="40" fill="#1f1f23"/><path d="M38 122l36-36 24 24 44-46M112 62h32v32" fill="none" stroke="#39ff9f" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></svg>'; }
-    location = /sw.js { default_type application/javascript; add_header Cache-Control "no-cache"; return 200 'const C="money-v1",N="/__money-updated";self.addEventListener("install",e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>fetch("/").then(res=>{if(res.ok){c.put("/",res.clone());return keep(c,res)}})))});self.addEventListener("activate",e=>e.waitUntil(Promise.all([self.clients.claim(),caches.open(C).then(c=>c.keys().then(ks=>Promise.all(ks.filter(k=>new URL(k.url).pathname.startsWith("/api/")).map(k=>c.delete(k)))))])));const ver=r=>r&&(r.headers.get("etag")||r.headers.get("last-modified"));const keep=(c,res)=>res.text().then(h=>Promise.all(h.split(String.fromCharCode(34)).filter(x=>x.startsWith("/assets/")).map(x=>c.match(x).then(m=>m||c.add(x)).catch(()=>{})))).catch(()=>{});self.addEventListener("fetch",e=>{const r=e.request;if(r.method!=="GET")return;const u=new URL(r.url);if(u.origin!==location.origin)return;if(r.mode==="navigate"){e.respondWith(caches.open(C).then(c=>Promise.all([c.match("/"),c.match(N)]).then(([old,note])=>{const net=fetch(r).then(res=>{if(res.ok){const v=ver(res);c.put("/",res.clone());keep(c,res.clone());if(old&&v&&ver(old)!==v){c.put(N,new Response(v));self.clients.matchAll({includeUncontrolled:true,type:"window"}).then(cs=>cs.forEach(x=>x.postMessage("money-updated")))}}return res});if(!old)return net.catch(()=>new Response("Offline",{status:503}));e.waitUntil(net.catch(()=>{}).then(()=>note&&note.text().then(t=>{if(t===ver(old))return c.delete(N)})));return old})));return}if(u.pathname.startsWith("/assets/")){e.respondWith(caches.open(C).then(c=>c.match(r).then(m=>{const net=fetch(r).then(res=>{if(res.ok)c.put(r,res.clone());return res});if(m){e.waitUntil(net.catch(()=>{}));return m}return net})));return}});'; }
+    location = /sw.js { default_type application/javascript; add_header Cache-Control "no-cache"; return 200 'const C="money-v1",N="/__money-updated";self.addEventListener("install",e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>fetch("/").then(res=>{if(res.ok){c.put("/",res.clone());return keep(c,res)}})))});self.addEventListener("activate",e=>e.waitUntil(Promise.all([self.clients.claim(),caches.open(C).then(c=>c.keys().then(ks=>Promise.all(ks.filter(k=>new URL(k.url).pathname.startsWith("/api/")).map(k=>c.delete(k)))))])));const ver=r=>r&&(r.headers.get("etag")||r.headers.get("last-modified"));const keep=(c,res)=>res.text().then(h=>Promise.all(h.split(String.fromCharCode(34)).filter(x=>x.startsWith("/assets/")).map(x=>c.match(x).then(m=>m||c.add(x)).catch(()=>{})))).catch(()=>{});self.addEventListener("fetch",e=>{const r=e.request;if(r.method!=="GET")return;const u=new URL(r.url);if(u.origin!==location.origin)return;if(r.mode==="navigate"){if(u.pathname!=="/")return;e.respondWith(caches.open(C).then(c=>Promise.all([c.match("/"),c.match(N)]).then(([old,note])=>{const net=fetch(r).then(res=>{if(res.ok){const v=ver(res);c.put("/",res.clone());keep(c,res.clone());if(old&&v&&ver(old)!==v){c.put(N,new Response(v));self.clients.matchAll({includeUncontrolled:true,type:"window"}).then(cs=>cs.forEach(x=>x.postMessage("money-updated")))}}return res});if(!old)return net.catch(()=>new Response("Offline",{status:503}));e.waitUntil(net.catch(()=>{}).then(()=>note&&note.text().then(t=>{if(t===ver(old))return c.delete(N)})));return old})));return}if(u.pathname.startsWith("/assets/")){e.respondWith(caches.open(C).then(c=>c.match(r).then(m=>{const net=fetch(r).then(res=>{if(res.ok)c.put(r,res.clone());return res});if(m){e.waitUntil(net.catch(()=>{}));return m}return net})));return}});'; }
 
     # The app's stylesheet and scripts (cached as $asset_cache above says)
     location /assets/ {
@@ -80,7 +87,7 @@ server {
         add_header X-Content-Type-Options "nosniff";
         limit_except GET { deny all; }
         # No password here, so cap the rate: stops anyone using this server as a free icon or map-tile relay
-        limit_req zone=api burst=500 nodelay;
+        limit_req zone=relay burst=100 nodelay;
     }
     # Map pictures for the Map page (app/src/pages/map.ts), from OpenStreetMap's tile server. This server fetches and
     # keeps them, so the browser never contacts another site, and OpenStreetMap only sees this server (as their
@@ -108,7 +115,7 @@ server {
         add_header Cache-Control "public, max-age=604800";
         add_header X-Content-Type-Options "nosniff";
         limit_except GET { deny all; }
-        limit_req zone=api burst=500 nodelay;
+        limit_req zone=relay burst=100 nodelay;
     }
     # Store lookup for the Map page (app/src/features/stores.ts), only when switched on there: finds a chain's store by
     # its number in OpenStreetMap (Overpass). The query is built here from just the chain pattern and number in the
@@ -136,7 +143,134 @@ server {
         add_header Cache-Control "public, max-age=86400";
         add_header X-Content-Type-Options "nosniff";
         limit_except GET { deny all; }
-        limit_req zone=api burst=20 nodelay;
+        limit_req zone=relay burst=20 nodelay;
+    }
+
+    # Weather for the Interstellar theme's sky (app/src/core/sky.ts), only if you turn on Live weather in Settings. Same idea
+    # as the rates below: this server asks Open-Meteo (no key), so the browser never contacts another site and Open-Meteo
+    # only sees this server, never your device. The place is whatever your browser sent, already rounded to one decimal
+    # (about 10 km); only that shape fits the path. Kept 15 minutes.
+    location ~ "^/wx/(?<wxla>-?[0-9]{1,2}\.[0-9])/(?<wxlo>-?[0-9]{1,3}\.[0-9])$" {
+        resolver ${NGINX_LOCAL_RESOLVERS} valid=300s;
+        resolver_timeout 5s;
+        set $wxu "https://api.open-meteo.com/v1/forecast?latitude=$wxla&longitude=$wxlo&current=weather_code";
+        proxy_pass $wxu;
+        proxy_ssl_server_name on;
+        proxy_set_header Host api.open-meteo.com;
+        proxy_set_header Cookie "";
+        proxy_set_header Referer "";
+        proxy_set_header Authorization "";
+        proxy_set_header Accept "application/json";
+        proxy_set_header Accept-Encoding "";
+        proxy_set_header User-Agent "Money/1 (self-hosted Firefly III frontend; +https://github.com/Muffy0906/firefly-money)";
+        proxy_hide_header Set-Cookie;
+        proxy_ignore_headers Set-Cookie Cache-Control Expires;
+        proxy_cache tiles;
+        proxy_cache_valid 200 15m;
+        proxy_cache_valid any 1m;
+        proxy_cache_lock on;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 10s;
+        default_type application/json;
+        add_header Cache-Control "no-store";
+        add_header X-Content-Type-Options "nosniff";
+        limit_except GET { deny all; }
+        limit_req zone=relay burst=20 nodelay;
+    }
+
+    # Place search for the Interstellar theme's sky (Settings > Appearance): turns a typed city or postcode into a place and
+    # its coordinates. Same idea as /wx: this server asks Open-Meteo's geocoder (no key), so the browser never contacts
+    # another site. Only the typed words (letters, digits and a few marks, kept short) and en or es go upstream.
+    location = /geo {
+        if ($arg_q !~ "^[A-Za-z0-9%+._,'-]{2,120}$") { return 400; }
+        resolver ${NGINX_LOCAL_RESOLVERS} valid=300s;
+        resolver_timeout 5s;
+        set $geol en;
+        if ($arg_l = es) { set $geol es; }
+        if ($arg_l = de) { set $geol de; }
+        set $geou "https://geocoding-api.open-meteo.com/v1/search?name=$arg_q&count=6&language=$geol&format=json";
+        proxy_pass $geou;
+        proxy_ssl_server_name on;
+        proxy_set_header Host geocoding-api.open-meteo.com;
+        proxy_set_header Cookie "";
+        proxy_set_header Referer "";
+        proxy_set_header Authorization "";
+        proxy_set_header Accept "application/json";
+        proxy_set_header Accept-Encoding "";
+        proxy_set_header User-Agent "Money/1 (self-hosted Firefly III frontend; +https://github.com/Muffy0906/firefly-money)";
+        proxy_hide_header Set-Cookie;
+        proxy_ignore_headers Set-Cookie Cache-Control Expires;
+        proxy_cache tiles;
+        proxy_cache_valid 200 1d;
+        proxy_cache_valid any 1m;
+        proxy_cache_lock on;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 10s;
+        default_type application/json;
+        add_header Cache-Control "no-store";
+        add_header X-Content-Type-Options "nosniff";
+        limit_except GET { deny all; }
+        limit_req zone=relay burst=20 nodelay;
+    }
+
+    # Exchange rates for accounts in another currency (app/src/core/fx.ts). This server asks, so the browser never
+    # contacts another site (the page's connect-src stays 'self') and the services only see this server. Neither
+    # needs a key. /fx/a is Frankfurter (the European Central Bank's daily rates) for just the currencies asked for;
+    # /fx/b is open.er-api.com, used for a currency Frankfurter doesn't have or when it can't be reached. Only
+    # three-letter codes fit in the path, so nothing else can be sent on. Kept 15 minutes: the rates change once a day.
+    location ~ "^/fx/a/(?<fxb>[A-Z]{3})/(?<fxs>[A-Z]{3}(,[A-Z]{3}){0,39})$" {
+        resolver ${NGINX_LOCAL_RESOLVERS} valid=300s;
+        resolver_timeout 5s;
+        set $fxa "https://api.frankfurter.dev/v1/latest?base=$fxb&symbols=$fxs";
+        proxy_pass $fxa;
+        proxy_ssl_server_name on;
+        proxy_set_header Host api.frankfurter.dev;
+        proxy_set_header Cookie "";
+        proxy_set_header Referer "";
+        proxy_set_header Authorization "";
+        proxy_set_header Accept "application/json";
+        proxy_set_header Accept-Encoding "";
+        proxy_set_header User-Agent "Money/1 (self-hosted Firefly III frontend; +https://github.com/Muffy0906/firefly-money)";
+        proxy_hide_header Set-Cookie;
+        proxy_ignore_headers Set-Cookie Cache-Control Expires;
+        proxy_cache tiles;
+        proxy_cache_valid 200 15m;
+        proxy_cache_valid any 1m;
+        proxy_cache_lock on;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 10s;
+        default_type application/json;
+        add_header Cache-Control "no-store";
+        add_header X-Content-Type-Options "nosniff";
+        limit_except GET { deny all; }
+        limit_req zone=relay burst=20 nodelay;
+    }
+    location ~ "^/fx/b/(?<fxb>[A-Z]{3})$" {
+        resolver ${NGINX_LOCAL_RESOLVERS} valid=300s;
+        resolver_timeout 5s;
+        set $fxo "https://open.er-api.com/v6/latest/";
+        proxy_pass $fxo$fxb;
+        proxy_ssl_server_name on;
+        proxy_set_header Host open.er-api.com;
+        proxy_set_header Cookie "";
+        proxy_set_header Referer "";
+        proxy_set_header Authorization "";
+        proxy_set_header Accept "application/json";
+        proxy_set_header Accept-Encoding "";
+        proxy_set_header User-Agent "Money/1 (self-hosted Firefly III frontend; +https://github.com/Muffy0906/firefly-money)";
+        proxy_hide_header Set-Cookie;
+        proxy_ignore_headers Set-Cookie Cache-Control Expires;
+        proxy_cache tiles;
+        proxy_cache_valid 200 15m;
+        proxy_cache_valid any 1m;
+        proxy_cache_lock on;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 10s;
+        default_type application/json;
+        add_header Cache-Control "no-store";
+        add_header X-Content-Type-Options "nosniff";
+        limit_except GET { deny all; }
+        limit_req zone=relay burst=20 nodelay;
     }
 
     location @nologo { add_header Cache-Control "public, max-age=86400"; return 404; }
@@ -168,7 +302,7 @@ server {
         add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
         add_header X-Frame-Options "DENY";
         add_header Cross-Origin-Opener-Policy "same-origin";
-        add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=(self), payment=(), usb=()";
         try_files /index.html =404;
     }
 
@@ -187,6 +321,16 @@ server {
         client_max_body_size 4k;
         client_body_buffer_size 4k;
         js_content ingest.endpoint;
+    }
+    # Which pages you use most, so the app can load them ahead on any device (GET the top ones, POST a visit, DELETE to
+    # forget). Page names and counts only. See app/pages.js.
+    location = /api/money-pages {
+        if ($money_session = "") { add_header X-Dash-Auth required always; return 401; }
+        if ($http_x_money = "")  { return 403; }
+        limit_req zone=pages burst=30 nodelay;
+        client_max_body_size 1k;
+        client_body_buffer_size 1k;
+        js_content pages.endpoint;
     }
     # Where ingest.js reaches Firefly: only nginx itself can use this (internal), never a browser.
     location ~ ^/__firefly(?<ffpath>/api/v1/.*)$ {

@@ -1,18 +1,18 @@
-import { tr } from './i18n';
 import { type Html, html, htmlList } from './html';
 import { type ApiError, AuthError, CACHE, CAP, capNote, INFLIGHT, PAGES, dropSavedCopies, netBusy, sleep } from './api';
 import { showLogin } from './auth';
 import { App, S, type State, el, monthOf, nowMonth, setToday, today } from './base';
-import { VT_OK, drawNav, monthNav, toast, vt, vtName } from './dom';
+import { NAV, VT_OK, drawNav, errText, hubTabs, monthNav, toast, vt, vtName } from './dom';
 import { lists } from './lists';
 import { loadBegin } from './progress';
 import { pagedHtml } from './pagescroll';
 import { labelHtml, monthLabel, morph, morphOk, sameLayout, slideLabel, snapshot } from './morph';
+import { patchInto, patchView, pinAdded } from './patch';
 
 /* ================= Router ================= */
 // The placeholder shows the shape of the page that's coming (KPI row, chart, list rows, table), so nothing jumps when it arrives
 const SKELETONS: Record<string, string> = {
-  '': 'dash', reports: 'dash', recap: 'dash', year: 'dash', timeline: 'dash', forecast: 'dash',
+  '': 'dash', reports: 'dash', recap: 'dash', year: 'dash', scorecard: 'dash', timeline: 'dash', forecast: 'dash',
   transactions: 'feed', account: 'feed', review: 'feed', unusual: 'cards', inbox: 'feed', places: 'feed', map: 'chart',
   budgets: 'table', categories: 'table', bills: 'table', accounts: 'table', rules: 'table', recurring: 'table', loans: 'table', piggy: 'cards',
 };
@@ -22,19 +22,21 @@ function skeleton() {
   const kpis = (n: number) => html`<div class="kpis sk-kpis">${htmlList(Array.from({ length: n }, () => html`<div class="kpi">${bar('48%', 10)}<div style="height:12px"></div>${bar('72%', 22)}</div>`))}</div>`;
   const card = (n: number) => html`<section class="panel">${bar('40%', 14)}<div style="height:18px"></div>${htmlList(Array.from({ length: n }, () => html`${bar('100%', 12)}<div style="height:16px"></div>`))}</section>`;
   const chart = html`<section class="panel">${bar('34%', 14)}<div style="height:16px"></div>${bar('100%', 180, ';border-radius:14px')}</section>`;
-  const kind = SKELETONS[parseHash().name] || 'cards';
-  const head = html`<div class="head"><div>${bar('200px', 26)}<div style="height:8px"></div>${bar('280px', 12)}</div></div>`;
-  if (kind === 'dash') return html`${head}${kpis(4)}<div class="cards">${chart}${card(4)}</div>`;
-  if (kind === 'feed') return html`${head}${kpis(3)}<section class="panel flush sk-list">${rows(7)}</section>`;
-  if (kind === 'table') return html`${head}${kpis(3)}<section class="panel flush sk-list">${rows(6)}</section>`;
-  if (kind === 'chart') return html`${head}${chart}`;
-  return html`${head}<div class="cards">${card(5)}${card(3)}${card(4)}</div>`;
+  const kind = SKELETONS[parseHash().name] || 'cards', tabs = hubTabs(parseHash().name);
+  const title = NAV.find(n => n[0] === parseHash().name)?.[1];
+  const head = html`<div class="head"><div class="head-text">${title ? html`<h1>${title}</h1>` : bar('200px', 26)}<div class="sub-slot">${bar('280px', 12)}</div></div><div class="actions"></div></div>`;
+  if (kind === 'dash') return html`${head}${tabs}${kpis(4)}<div class="cards">${chart}${card(4)}</div>`;
+  if (kind === 'feed') return html`${head}${tabs}${kpis(3)}<section class="panel flush sk-list">${rows(7)}</section>`;
+  if (kind === 'table') return html`${head}${tabs}${kpis(3)}<section class="panel flush sk-list">${rows(6)}</section>`;
+  if (kind === 'chart') return html`${head}${tabs}${chart}`;
+  return html`${head}${tabs}<div class="cards">${card(5)}${card(3)}${card(4)}</div>`;
 }
+function safeDecode(s: string) { try { return decodeURIComponent(s); } catch { return s; } }
 export function parseHash() {
   const h = location.hash.replace(/^#\/?/, '');
   const [p, q = ''] = h.split('?');
   const parts = p.split('/');
-  return { name: parts[0] || '', id: parts[1] ? decodeURIComponent(parts[1]) : '', q: Object.fromEntries(new URLSearchParams(q)) };
+  return { name: parts[0] || '', id: parts[1] ? safeDecode(parts[1]) : '', q: Object.fromEntries(new URLSearchParams(q)) };
 }
 export function hashWith(changes: Record<string, string | null | undefined>) {
   const r = parseHash(), q: Record<string, string | null | undefined> = { ...r.q, ...changes };
@@ -44,7 +46,7 @@ export function hashWith(changes: Record<string, string | null | undefined>) {
 }
 // Each page module registers its view here by route name. A view draws the page by calling paint with its markup.
 export type RouteInfo = ReturnType<typeof parseHash> & { at?: [number, number] };     // at: see viewYM
-export type Paint = ((markup: Html | string) => void) & { live?: boolean, month?: boolean };
+export type Paint = ((markup: Html | string) => void) & { live?: boolean, month?: boolean, relayout?: boolean };
 export type View = (r: RouteInfo, paint: Paint) => Promise<unknown> | void;
 export const VIEWS: Record<string, View> = {};
 
@@ -75,13 +77,13 @@ let stepped: { s: HTMLElement, html: string, title: string, next: HTMLButtonElem
 function stepLabel(v: HTMLElement, dir: string) {
   const s = v.querySelector<HTMLElement>('.month > span'), was = monthLabel(v);
   if (!s || was == null) return;
-  const next = v.querySelector<HTMLButtonElement>('.month button[data-onclick="App.shiftMonth(1)"]');
+  const next = v.querySelector<HTMLButtonElement>('.month button[aria-label="Next month"]');
   if (!stepped || stepped.s !== s) stepped = { s, html: was, title: s.title, next, off: !!next && next.disabled };
   const tpl = document.createElement('template'); tpl.innerHTML = String(monthNav());
   const now = tpl.content.querySelector('.month > span'); if (!now) return;
   s.querySelectorAll('.mghost').forEach(g => g.remove());
   s.innerHTML = now.innerHTML; s.title = now.getAttribute('title') || '';
-  const nb = tpl.content.querySelector('button[data-onclick="App.shiftMonth(1)"]');
+  const nb = tpl.content.querySelector('button[aria-label="Next month"]');
   if (next && nb) next.disabled = nb.hasAttribute('disabled');
   // Today shows up (or steps aside) with it
   const today = v.querySelector('.month > .btn.small'), tb = tpl.content.querySelector('.month > .btn.small');
@@ -91,6 +93,8 @@ function stepLabel(v: HTMLElement, dir: string) {
 // A page put away keeps the month it shows: its picker goes back to that month's name. The name on screen (maybe
 // still sliding) moves over to the page that replaces it (keepLabel), so a quick answer doesn't cut its slide short.
 let liveLab: HTMLElement | null = null;
+// The page on screen was patched into its next drawing (core/patch.ts): its picker is already the one to keep
+const dropStep = () => { stepped = null; liveLab = null; };
 function unstepLabel(v: HTMLElement) {
   if (!stepped) return;
   const { s, html: h, title, next, off, today } = stepped; stepped = null;
@@ -100,18 +104,44 @@ function unstepLabel(v: HTMLElement) {
   s.replaceWith(old); if (next) next.disabled = off;
   liveLab = s.classList.contains('msliding') ? s : null;
 }
+// A hub's tab strip (Bills | Recurring, Reports | Recap…) is the same strip on every page of the hub: when the next page
+// has the same one, the strip on screen stays (only its lit tab changes) instead of being replaced; the page put away
+// keeps a copy as it was
+function carryTabs(v: HTMLElement, next: ParentNode) {
+  const was = v.querySelector<HTMLElement>(':scope > .pg > .tabs, :scope > .pg > .tabrow > .tabs'), now = next.querySelector<HTMLElement>('.pg > .tabs, .pg > .tabrow > .tabs');
+  if (!was || !now || was.getAttribute('aria-label') !== now.getAttribute('aria-label')) return;
+  const links = [...was.children].filter(a => !a.matches('.opill')), fresh = [...now.children].filter(a => !a.matches('.opill'));
+  if (links.length !== fresh.length || links.some((a, i) => a.getAttribute('href') !== fresh[i].getAttribute('href'))) return;
+  const stub = was.cloneNode(true), had = was.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+  was.replaceWith(stub);
+  links.forEach((a, i) => { a.className = fresh[i].className; a.setAttribute('aria-selected', fresh[i].getAttribute('aria-selected') || 'false'); });
+  now.replaceWith(was);
+  if (had && !had.contains(document.activeElement)) { setTimeout(() => { if (had.isConnected) had.focus({ preventScroll: true }); }); }
+}
+// The title row is the same row on every page: the next page's title, subtitle and buttons are patched into it, so
+// it never flashes between pages (the page put away keeps a copy as it was)
+function carryHead(v: HTMLElement, next: ParentNode) {
+  const was = v.querySelector<HTMLElement>(':scope > .head'), now = [...next.children].find(c => c.classList.contains('head')) as HTMLElement | undefined;
+  if (!was || !now || !v.querySelector(':scope > .pg')) return;
+  const stub = was.cloneNode(true), had = was.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+  was.replaceWith(stub);
+  patchInto(was, now);
+  now.replaceWith(was);
+  if (had && !had.contains(document.activeElement) && had.isConnected) had.focus({ preventScroll: true });
+}
 function keepLabel(v: HTMLElement) {
   const s = liveLab; liveLab = null;
   const n = s && v.querySelector<HTMLElement>('.month > span');
   if (s && n && s.classList.contains('msliding') && labelHtml(n) === labelHtml(s)) { s.title = n.title; n.replaceWith(s); }
 }
 const IN_PLACE = new Set(['', 'reports', 'forecast', 'budgets', 'categories', 'bills', 'recap']);
-export async function route(opts: { nav?: boolean, quiet?: boolean, instant?: boolean } = {}) {
+export async function route(opts: { nav?: boolean, quiet?: boolean, instant?: boolean, relayout?: boolean } = {}) {
   syncToday();
   const r = parseHash(), tok = ++S.tok, v = el('view'), stepped = S.vtDir, startedAt = Date.now();
   // The same page with other options (a report's dates, an account's range, the forecast's horizon): its charts change
   // in place like a month change, when the layout stays the same (see paint below)
-  const sameRoute = IN_PLACE.has(r.name) && !!S.pageKey && S.pageKey.startsWith(r.name + '/' + r.id + '?');
+  const samePath = !!S.pageKey && S.pageKey.startsWith(r.name + '/' + r.id + '?');
+  const sameRoute = IN_PLACE.has(r.name) && samePath;
   S.swr = !!opts.nav;
   const key = r.name + '/' + r.id + '?' + new URLSearchParams(r.q) + '@' + (S.all ? 'all' : S.y + '-' + S.m);
   const cacheable = CACHEABLE.has(r.name) && !S.dashEdit;
@@ -129,7 +159,7 @@ export async function route(opts: { nav?: boolean, quiet?: boolean, instant?: bo
   S.pageDepth = depth;
   const instant = opts.instant || (traversal && !!window.MONEY_NATIVE);
   if (instant) S.vtDir = '';
-  drawNav(r.name === 'account' || r.name === 'reconcile' ? 'accounts' : r.name === 'inbox' || r.name === 'places' ? 'review' : r.name);
+  drawNav(r.name);
   clearTimeout(S.skelT);
   // A tab you've already opened: put it back instantly, no network, same scroll position.
   const saved = opts.nav && cacheable && key !== S.pageKey && PAGES.get(key);
@@ -139,16 +169,27 @@ export async function route(opts: { nav?: boolean, quiet?: boolean, instant?: bo
     // another month of a page that keeps its layout: redraw in place from what's on screen (see paint below)
     const snap = (dir === 'next' || dir === 'prev' || (!dir && sameRoute)) && !instant && morphOk() && S.pageLive && v.firstElementChild ? snapshot(v) : null;
     const inPlace = !!snap && sameLayout(snap, saved.frag, dir);
+    // Another query of the page on screen (an account's other tab, a report's other dates) is patched into it like a month change
+    const patched = !instant && (inPlace || (samePath && !dir)) && S.pageLive && !!v.firstElementChild;
     const swap = () => {
       const at = scrollY, lab = monthLabel(v);
-      stashPage(S.feed);
-      v.replaceChildren(saved.frag); keepLabel(v); if (!instant) slideLabel(v, lab, dir); v.classList.remove('enter', ...(inPlace ? ['anim'] : []));
-      if (!instant && !inPlace && (!dir || !VT_OK)) { void v.offsetWidth; v.classList.add('enter'); }     // the same entrance as a first visit
+      if (patched) {
+        const marks = { added: [] as Element[] };
+        patchView(v, saved.frag, marks); dropStep(); if (!inPlace) pinAdded(marks);
+        v.classList.remove('enter', 'anim');
+        if (dir) slideLabel(v, lab, dir);
+      } else {
+        carryTabs(v, saved.frag); carryHead(v, saved.frag);
+        stashPage(S.feed);
+        v.replaceChildren(saved.frag); keepLabel(v); if (!instant) slideLabel(v, lab, dir); v.classList.remove('enter', ...(inPlace ? ['anim'] : []));
+        if (!instant && !inPlace && (!dir || !VT_OK)) { void v.offsetWidth; v.classList.add('enter'); }     // the same entrance as a first visit
+      }
       S.pageKey = key; S.pageHtml = saved.html; S.pageCacheable = true; S.pageLive = true;
       S.feed = saved.feed; S.kIdx = -1; if (saved.chart) S.chartData = saved.chart;
       scrollTo(0, inPlace ? at : saved.scroll);
       if (inPlace) morph(v, snap!, dir);
-      else if (window.App && App.replayIn) App.replayIn();
+      else if (!patched && window.App && App.replayIn) App.replayIn();
+      else if (patched && window.App && App.afterPaint) App.afterPaint(r, { quiet: true });
       if (window.App && App.fillStrip) App.fillStrip();     // put away before its month strip came: fill it in now
       if (v.querySelector('input[data-sel]:checked')) App.selChanged();
       if (saved.stale) setTimeout(revalidate, 50);
@@ -167,16 +208,23 @@ export async function route(opts: { nav?: boolean, quiet?: boolean, instant?: bo
   const pushing = S.vtDir === 'push' && !instant;
   // Another month: keep this one up (dimmed) a little longer, so the page can redraw in place when the data comes
   const month = (S.vtDir === 'next' || S.vtDir === 'prev') && !instant && morphOk();
+  // The same page again (an account's other tab, a filter, a refresh after an edit): it stays up as it is, and changes
+  // in place when the data comes; no placeholder (and no dimming) in between
+  const hold = !month && !instant && !opts.quiet && samePath && S.pageLive && S.painted && !!v.firstElementChild && !S.vtDir && !v.querySelector(':scope > .pg > .error');
   let painted = false;
   // The month's name changes as soon as you press, so the picker answers at once even when the data takes a moment
   if (month && !opts.quiet) stepLabel(v, S.vtDir || '');
   if (month && !opts.quiet) S.dimT = setTimeout(() => { if (tok === S.tok && !painted) v.classList.add('stale'); }, 140);
   // (another month never swaps the page for a placeholder: it stays up, dimmed, and changes in place when the data comes)
-  if (!opts.quiet && !month) S.skelT = setTimeout(() => {
+  if (!opts.quiet && !month && !hold) S.skelT = setTimeout(() => {
     if (tok !== S.tok) return;
     v.classList.remove('stale');
     // a skipped slide still runs its update later, so the placeholder must not land on top of a page that already painted
-    const show = () => { if (painted || tok !== S.tok) return; stashPage(prevFeed); v.replaceChildren(pagedHtml(skeleton())); };
+    const show = () => {
+      if (painted || tok !== S.tok) return;
+      // the title row and the hub's tab strip stay where they are while the page's shape shows in its place
+      const sk = pagedHtml(skeleton()); carryTabs(v, sk); carryHead(v, sk); stashPage(prevFeed); v.replaceChildren(sk);
+    };
     if (!pushing || S.vtDir !== 'push') return show();
     S.vtDir = '';
     const t = vt('page', show, () => { document.documentElement.dataset.vtdir = 'push'; });
@@ -201,22 +249,35 @@ export async function route(opts: { nav?: boolean, quiet?: boolean, instant?: bo
       frag = pagedHtml(markup);
       inPlace = sameLayout(snap, frag, dir);
     }
+    // What's on screen becomes the next drawing by patching only what differs (core/patch.ts): the same page redrawn
+    // (a refresh, an edit), another month or range in the same layout, or another query of this page. The title row, tab
+    // strip, filters and the cards that didn't change stay the very same elements.
+    const live = S.painted && S.pageLive && !instant && !!v.firstElementChild && !v.querySelector(':scope > .pg > .error, :scope > .error');
+    const sameQuery = fresh && !inPlace && live && !dir && samePath && !S.dashEdit;
+    const patched = live && (inPlace || !fresh || sameQuery) && !String(markup).includes('class="error"');
     const swap = () => {
       painted = true; clearTimeout(S.dimT); v.classList.remove('stale');
       const keep = fresh && !inPlace ? 0 : scrollY;
       const lab = monthLabel(v);           // (before the page is put away)
-      if (fresh) stashPage(prevFeed);
-      v.replaceChildren(frag || pagedHtml(markup));
-      keepLabel(v);
+      const next = frag || pagedHtml(markup);
+      if (patched && v.firstElementChild) {
+        const marks = { added: [] as Element[] };
+        patchView(v, next, marks); dropStep();
+        if (sameQuery) pinAdded(marks);
+      } else {
+        if (fresh) { carryTabs(v, next); carryHead(v, next); stashPage(prevFeed); }
+        v.replaceChildren(next);
+        keepLabel(v);
+      }
       if (!instant) slideLabel(v, lab, dir);
       S.sel = new Set();          // the new rows start unticked
       S.pageKey = key; S.pageHtml = markup; S.pageCacheable = cacheable && !v.querySelector(':scope > .pg > .error'); S.pageLive = true;
       if (from) vtName(v.querySelector('.head h1'), 'ptitle');
-      if (inPlace) v.classList.remove('enter', 'anim');
+      if (inPlace || sameQuery) v.classList.remove('enter', 'anim');
       else if (!fresh || !VT_OK || opts.quiet || instant || !dir) { v.classList.remove('enter'); if (fresh && !opts.quiet && !instant) { void v.offsetWidth; v.classList.add('enter'); } }
       scrollTo(0, keep);          // new pages start at the top; a refresh (or a month redrawn in place) keeps your place
       if (snap && (inPlace || !fresh)) morph(v, snap, inPlace ? dir : '');
-      if (window.App && App.afterPaint) App.afterPaint(r, { quiet: opts.quiet || !fresh || inPlace });
+      if (window.App && App.afterPaint) App.afterPaint(r, { quiet: opts.quiet || !fresh || inPlace || sameQuery });
       if (S.bootStale) { S.bootStale = false; S.warmed = true; setTimeout(() => refreshAll(), 60); }     // opened from saved data: update quietly (and then warm the tabs)
       else if (!S.warmed) { S.warmed = true; warmTabs(); }    // first page after signing in: get the other tabs ready too
     };
@@ -227,7 +288,7 @@ export async function route(opts: { nav?: boolean, quiet?: boolean, instant?: bo
     const t = vt('page', swap, () => { document.documentElement.dataset.vtdir = dir || ''; vtName(from, 'ptitle'); });
     if (t) t.kind = 'page';
   };
-  paint.live = true; paint.month = month;
+  paint.live = true; paint.month = month; paint.relayout = !!opts.relayout; paint.relayout = !!opts.relayout;
   try {
     await (VIEWS[r.name] || VIEWS[''])(r, paint);
     netFails = 0;
@@ -236,17 +297,18 @@ export async function route(opts: { nav?: boolean, quiet?: boolean, instant?: bo
   } catch (e) {
     if (e instanceof AuthError) return showLogin(e.message);
     const onError = !!v.querySelector(':scope > .pg > .error');
-    if (opts.quiet && S.pageLive && !onError) { toast(tr('Couldn’t refresh: {error}', { error: (e as Error).message })); return; }
+    if (opts.quiet && S.pageLive && !onError) { toast('Couldn’t refresh: ' + errText(e)); return; }
     if ((e as ApiError).network) {
-      paint(html`<div class="error"><strong>Couldn’t load this page.</strong><br>${(e as Error).message}<br>Trying again by itself…<br><br><button class="btn small" data-onclick="App.reload()">Try again now</button></div>`);
+      paint(html`<div class="error" role="alert"><strong>Couldn’t load this page.</strong><br>${errText(e)}<br>Trying again by itself…<br><br><button class="btn small" data-onclick="App.reload()">Try again now</button></div>`);
       if (tok === S.tok) retryWhenBack(tok);
       return;
     }
-    paint(html`<div class="error"><strong>Couldn’t load this page.</strong><br>${(e as Error).message}<br><br><button class="btn small" data-onclick="App.reload()">Try again</button></div>`);
+    paint(html`<div class="error" role="alert"><strong>Couldn’t load this page.</strong><br>${errText(e)}<br><br><button class="btn small" data-onclick="App.reload()">Try again</button></div>`);
   } finally { endLoad(); }
 }
 // The server couldn't be reached: try the page again after a short wait (longer each time, up to 30 s),
 // or straight away when the device comes back online or the tab is shown again. Stops once you go elsewhere.
+// A server message is worth showing; a JavaScript error ("Cannot read properties of undefined…") is not
 let netFails = 0, netTimer: ReturnType<typeof setTimeout> | undefined;
 function retryWhenBack(tok: number) {
   const go = () => {
@@ -301,7 +363,7 @@ async function recalcAll(btn?: HTMLButtonElement) {
   if (S.recalcing) return;
   S.recalcing = true;
   const endLoad = loadBegin();
-  const label = btn ? btn.textContent : null; if (btn) { btn.disabled = true; btn.textContent = tr('Recalculating…'); }
+  const label = btn ? btn.textContent : null; if (btn) { btn.disabled = true; btn.textContent = 'Recalculating…'; }
   try {
     CACHE.clear(); INFLIGHT.clear(); PAGES.clear();
     S.lists = null; S.listsAt = 0; S.inboxHist = null; S.linkTypes = null; S.dirtyAt = 0; S.freshAfter = Date.now(); S.lastRefresh = Date.now();
@@ -311,7 +373,7 @@ async function recalcAll(btn?: HTMLButtonElement) {
     toast('Recalculated everything from Firefly III');
   } catch (e) {
     if (e instanceof AuthError) return showLogin(e.message);
-    toast(tr('Couldn’t recalculate: {error}', { error: (e as Error).message }));
+    toast('Couldn’t recalculate: ' + errText(e));
   } finally {
     S.recalcing = false; endLoad();
     if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = label; }

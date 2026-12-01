@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseAmount } from '../app/src/core/base';
 import { closestTarget, examples, parseQuestion, spendSubject } from '../app/src/pages/ask';
 import { nextBillDate } from '../app/src/pages/bills';
-import { simulate, rollsOnly } from '../app/src/pages/loans';
+import { simulate, rollsOnly, chosenTarget } from '../app/src/pages/loans';
 import { isCashOut, yearStats } from '../app/src/pages/year';
 
 const L = { categories: [{ id: '1', name: 'Rent', notes: '' }, { id: '2', name: 'Food & Groceries', notes: '' }], budgets: [], tags: [], expense: [{ id: '9', name: 'Costco' }] } as never;
@@ -67,6 +67,48 @@ describe('Loan planner: fixed instalments and rollover', () => {
     expect(b.paidOff).not.toBeNull();
     expect(rollsOnly(b)).toBe(true);
     expect(rollsOnly(r.loans.find(l => l.id === 'a')!)).toBe(false);
+  });
+});
+
+describe('Loan planner: a chosen loan takes freed payments', () => {
+  const loan = (id: string, debt: number, pay: number, o = {}) => ({ id, name: id, debt, rate: 0, interest: '', period: '', planned: true, pay, ...o });
+  const get = (r: ReturnType<typeof simulate>, id: string) => r.loans.find(l => l.id === id)!;
+  it('picks the loan with no payment when none is chosen, else the chosen one, else nobody', () => {
+    const ls = [loan('a', 300, 100), loan('b', 5000, 0), loan('c', 900, 0)];
+    expect(chosenTarget(ls)).toBe('b');
+    expect(chosenTarget(ls, 'a')).toBe('a');
+    expect(chosenTarget([loan('a', 300, 100)])).toBe('');
+  });
+  it('one freed loan: its payment rolls onto the target from the next month', () => {
+    const r = simulate([loan('a', 300, 100), loan('t', 1000, 0)], 0, 'chosen');
+    expect(get(r, 'a').paidOff).toBe(3);
+    expect(get(r, 't').paidOff).toBe(13);
+    expect(get(r, 't').steps).toEqual([{ m: 4, amt: 100 }]);
+  });
+  it('several freed loans add up, in order', () => {
+    const r = simulate([loan('a', 200, 100), loan('b', 400, 100), loan('t', 5000, 0)], 0, 'chosen'), t = get(r, 't');
+    expect(t.steps).toEqual([{ m: 3, amt: 100 }, { m: 5, amt: 200 }]);
+  });
+  it('mixed currencies: payments are already in the main currency, so they just add', () => {
+    const r = simulate([loan('inr', 4300, 1075), loan('usd', 1000, 500), loan('t', 24250, 0)], 0, 'chosen');
+    expect(get(r, 't').steps.map(s => s.amt)).toEqual([500, 1575]);
+  });
+  it('a target that is already being paid takes its own payment plus the freed ones', () => {
+    const r = simulate([loan('a', 100, 100), loan('t', 1000, 100)], 0, 'chosen');
+    expect(get(r, 't').paidOff).toBe(1 + Math.ceil(900 / 200));
+  });
+  it('once the target is paid off, freed money goes to the smallest balance next', () => {
+    const r = simulate([loan('a', 1000, 100), loan('b', 3000, 100), loan('t', 100, 100)], 0, 'chosen');
+    expect(get(r, 't').paidOff).toBe(1);
+    expect(get(r, 'a').paidOff).toBeLessThan(10);
+  });
+  it('extra on top goes to the target too, from the first month', () => {
+    const r = simulate([loan('a', 300, 100), loan('t', 1000, 0)], 50, 'chosen');
+    expect(get(r, 't').steps[0]).toEqual({ m: 1, amt: 50 });
+  });
+  it('with no target it behaves like smallest balance next', () => {
+    const ls = [loan('a', 300, 100), loan('b', 1000, 100)];
+    expect(simulate(ls, 0, 'chosen').months).toBe(simulate(ls, 0, 'snowball').months);
   });
 });
 
