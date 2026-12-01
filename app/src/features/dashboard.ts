@@ -17,26 +17,27 @@ const DASH_WIDE = ['flow', 'cashflow', 'recent'];
 export const DASH_NAMES: Record<string, string> = { safe: 'Safe to spend', attention: 'Needs attention', spending: 'Where it went', budgets: 'Budgets', cash: 'Cash & savings', cards: 'Credit cards',
   loans: 'Loans', bills: 'Coming up', heatmap: 'Daily spending', activity: 'Activity', flow: 'Money flow', cashflow: 'Cash flow', recent: 'Recent transactions',
   payees: 'Top payees', income: 'Income sources', goals: 'Savings goals', networth: 'Net worth', pace: 'Spending pace', savings: 'Savings rate',
-  trends: 'Category trends', subs: 'Subscriptions', spent: 'Spent', earned: 'Earned', insights: 'Insights' };
+  trends: 'Category trends', subs: 'Subscriptions', habits: 'Habits', scorecard: 'Money personality', scSavings: 'Savings rating', scConsistency: 'Consistency rating', scBills: 'Bills on time rating', scCushion: 'Cushion rating', scTidiness: 'Tidiness rating', scDebt: 'Debt rating', spent: 'Spent', earned: 'Earned', insights: 'Insights' };
 // One line on each card, for the Add cards list in Customize
 const DASH_ABOUT: Record<string, string> = { safe: 'What you can spend until payday', attention: 'Drafts, bills due, budgets running out',
   spending: 'Spending by category', budgets: 'How each budget is doing', cash: 'Bank account balances', cards: 'What you owe on each card',
-  loans: 'Loan balances and payoff', bills: 'Bills due soon', heatmap: 'A calendar of what you spent each day', activity: 'A grid of every day you spent, darker when you spend more', flow: 'Income flowing into spending',
+  loans: 'Loan balances and payoff', bills: 'Bills due soon', heatmap: 'A calendar of what you spent each day', activity: 'A grid of every day you spent, stronger colour when you spend more', flow: 'Income flowing into spending',
   cashflow: 'Earned vs. spent by month', recent: 'Your latest transactions', payees: 'Who you paid the most', income: 'Where your money came from',
   goals: 'Piggy bank progress', networth: 'Net worth over time', pace: 'This month’s spending against last month, day by day',
   savings: 'How much of your income you kept, month by month', trends: 'Your biggest categories over the last months',
-  spent: 'What you spent, against last month', earned: 'What came in and how much you kept', insights: 'What changed this month', subs: 'What your subscriptions cost, price rises and quiet ones' };
+  spent: 'What you spent, against last month', earned: 'What came in and how much you kept', insights: 'What changed this month', subs: 'What your subscriptions cost, price rises and quiet ones', habits: 'Streaks, this week’s challenges and a short to-do', scorecard: 'Your money personality, with a way to share it', scSavings: 'How much of what came in you kept', scConsistency: 'How steady your monthly spending is', scBills: 'How many bills were paid when due',
+  scCushion: 'How many months your cash and savings cover', scTidiness: 'How many purchases have a category', scDebt: 'Whether what you owe is going down' };
 // A new Overview starts with these, in this order; the rest are one tap away under Customize → Add cards
 // (rows of tiles about as tall as each other: the numbers, then the two short cards, then the charts with the lists)
-const DASH_DEFAULT = ['networth', 'spent', 'earned', 'safe', 'attention', 'spending', 'budgets', 'bills', 'insights', 'cashflow', 'activity'];
+const DASH_DEFAULT = ['networth', 'spent', 'earned', 'safe', 'attention', 'spending', 'budgets', 'bills', 'insights', 'cashflow', 'activity', 'habits'];
 // Each card's bento size: s is a quarter of a wide screen (a sixth of a big one, half a phone), m twice that, l the full width
 type Size = 's' | 'm' | 'l';
-const DASH_SIZE: Record<string, Size> = { spent: 's', earned: 's', budgets: 's', bills: 's', subs: 's', insights: 'l', cashflow: 'l', heatmap: 'l', activity: 'l', flow: 'l', recent: 'l' };
+const DASH_SIZE: Record<string, Size> = { spent: 's', earned: 's', budgets: 's', bills: 's', subs: 's', scSavings: 's', scConsistency: 's', scBills: 's', scCushion: 's', scTidiness: 's', scDebt: 's', insights: 'l', cashflow: 'l', heatmap: 'l', activity: 'l', flow: 'l', recent: 'l' };
 const SIZES: Size[] = ['s', 'm', 'l'];
 const sizeOf = (L: DashLayout, k: string): Size => SIZES.includes((L.size || {})[k] as Size) ? (L.size || {})[k] as Size : DASH_SIZE[k] || 'm';
 // Rough card heights, only used to deal cards into columns evenly the first time
 const DASH_EST: Record<string, number> = { spent: 170, earned: 170, insights: 200, safe: 200, attention: 200, spending: 640, budgets: 300, cash: 300, cards: 290, loans: 250, bills: 220, heatmap: 420, activity: 330, payees: 640, income: 260, goals: 260, networth: 330,
-  pace: 380, savings: 330, trends: 420, subs: 200 };
+  pace: 380, savings: 330, trends: 420, subs: 200, habits: 330, scorecard: 200, scSavings: 170, scConsistency: 170, scBills: 170, scCushion: 170, scTidiness: 170, scDebt: 170 };
 // Each tile's own settings (the ⚙ button while customizing), saved in money.dash opts {tile: {setting: value}}
 const yes = [true, false];
 type TileOpt = { id: string, label: string, options: (number | boolean | string)[], def: number | boolean | string, unit?: string, names?: Record<string, string> };
@@ -99,7 +100,6 @@ function dashCount(L: DashLayout) {
   return gridMode(L) ? [6, 4, 3, 2, 1].find(c => c <= n)! : n;     // the freeform grid is 24 wide, so 5 columns become 4
 }
 // How many columns the Overview has right now (the insight strip shows one card per column, at least 4)
-export const dashColumns = () => dashCount(dashLayout());
 // The arrangement for n columns: a list of blocks, each a wide card's key or a band of n columns of keys.
 // Cards that are gone are dropped; new ones (and ones that changed between wide and narrow) are dealt in at the end.
 function dashPlace(L: DashLayout, keys: string[], n: number, wide: string[], est: (k: string) => number) {
@@ -227,7 +227,7 @@ function dashboard(W: [string, unknown][]) {
     const body = map[k]; if (!body || tileOff(L, k)) return '';     // cards that are off wait in Customize's Add cards list
     const g = spot[k], z = sizeOf(L, k), name = DASH_NAMES[k] || k;
     if (grid) return html`<div class="w ${z}" data-w="${k}" data-gx="${g.x}" data-gy="${g.y}" data-gw="${g.w}"${g.float ? html` data-float="1"` : ''} style="grid-column:${g.x + 1} / span ${g.w};grid-row:${g.y + 1} / span ${g.h}">${edit ? html`<div class="wctl"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><strong>${name}</strong><span class="grow"></span>${optsButton(k)}<button type="button" class="wbtn" data-onclick="App.dashWide('${k}')">${g.w === GRID ? 'Narrow' : 'Wide'}</button><button type="button" class="hbtn" data-onclick="App.dashHide('${k}')">Hide</button></div>${tileOptsPanel(k)}<span class="rsz" title="Drag to resize" aria-hidden="true"></span>` : ''}${body}</div>`;
-    return html`<div class="w ${z}" data-w="${k}"${span[k] ? html` style="grid-column:span ${span[k]}"` : ''}>${edit ? html`<div class="wctl"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><strong>${name}</strong><span class="grow"></span>${optsButton(k)}<button type="button" class="wbtn" data-onclick="App.dashSize('${k}')" title="Change its size">${sizeLabel(z, units)}</button><button type="button" class="hbtn" data-onclick="App.dashHide('${k}')">Hide</button></div>${tileOptsPanel(k)}` : ''}${body}</div>`;
+    return html`<div class="w ${z}" data-w="${k}"${span[k] ? html` style="grid-column:span ${span[k]}"` : ''}>${edit ? html`<div class="wctl"><span class="grip" title="Drag to move" aria-hidden="true">⠿</span><strong>${name}</strong><span class="grow"></span>${optsButton(k)}<button type="button" class="wbtn" data-onclick="App.dashMove('${k}', -1)" aria-label="Move ${name} up" title="Move up">↑</button><button type="button" class="wbtn" data-onclick="App.dashMove('${k}', 1)" aria-label="Move ${name} down" title="Move down">↓</button><button type="button" class="wbtn" data-onclick="App.dashSize('${k}')" title="Change its size">Size: ${sizeLabel(z, units)}</button><button type="button" class="hbtn" data-onclick="App.dashHide('${k}')">Hide</button></div>${tileOptsPanel(k)}` : ''}${body}</div>`;
   };
   const tiles = order.filter(on).map(k => [sizeOf(L, k), card(k)] as [Size, unknown]).filter(t => t[1]);
   const body = grid ? htmlList(keys.map(card)) : edit || wideScreen ? htmlList(tiles.map(t => t[1])) : phoneCards(tiles);
@@ -319,6 +319,15 @@ function dashHide(k: string) {
   });
   buzz(8); dashRedraw();
 }
+// Move a card one place up or down among the cards that are showing (the keyboard's way to do what dragging does)
+function dashMove(k: string, dir: number) {
+  dashSave(x => {
+    const ord = dashOrder(x, Object.keys(DASH_NAMES)), shown = ord.filter(y => !tileOff(x, y)), i = shown.indexOf(k), j = i + dir;
+    if (i < 0 || j < 0 || j >= shown.length) return;
+    const a = ord.indexOf(k), b = ord.indexOf(shown[j]); [ord[a], ord[b]] = [ord[b], ord[a]]; x.order = ord;
+  });
+  buzz(6); dashRedraw();
+}
 function dashCols(c: string) {
   const grid = el('dash') && el('dash').classList.contains('grid');      // freeform: start over from that many columns
   dashSave(x => { x.cols = DASH_COLS.map(String).includes(String(c)) ? (c ? +c : '') : ''; if (grid) x.free = {}; }); dashRedraw();
@@ -344,7 +353,7 @@ function dashCancel() { if (dashBefore !== null) LS.set('dash', JSON.parse(dashB
 function dashReset() { LS.set('dash', {}); dashRedraw(); }
 // A window resize that changes how many columns fit redraws the overview with that count's arrangement
 addEventListener('resize', (() => { let t = 0; return () => { clearTimeout(t); t = setTimeout(() => {
-  const d = el('dash'); if (d && !d.classList.contains('moving') && (Number(d.dataset.n) !== dashCount(dashLayout()) || (d.dataset.mode === 'grid') !== gridMode(dashLayout()) || Number(d.dataset.units) !== bentoUnits())) { S.pageKey = ''; PAGES.clear(); route({ quiet: true }); }
+  const d = el('dash'); if (d && !d.classList.contains('moving') && (Number(d.dataset.n) !== dashCount(dashLayout()) || (d.dataset.mode === 'grid') !== gridMode(dashLayout()) || Number(d.dataset.units) !== bentoUnits())) { PAGES.clear(); route({ quiet: true, relayout: true }); }     // (the page key stays, so the redraw patches the tiles in place: no new chart nodes, no entrance replay)
 }, 200); }; })());
 // Moving cards in Customize: pointer events, so it works the same with a mouse, a pen or a finger. A mouse can pick a
 // card up anywhere on it; touch uses the ⠿ handle so the page still scrolls. The card follows the pointer as a floating
@@ -547,6 +556,7 @@ const methods = {
   dashOpt,
   dashWide,
   dashHide,
+  dashMove,
   dashReset, dashCancel,
   dashCols,
   dashSize,

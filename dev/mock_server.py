@@ -56,9 +56,33 @@ CATS = sorted({p[1] for p in PAYEES} | {'Salary', 'Travel', 'Rent'}) + ['Hobbies
 CAT_ID = {c: str(i + 1) for i, c in enumerate(CATS)}
 BUDGETS = {'Food': '1', 'Fun': '2'}
 
-PIGGIES = [{'id': str(i + 1), 'attributes': {'name': n, 'target_amount': str(t), 'current_amount': str(c), 'left_to_save': str(t - c), 'target_date': td, 'active': True,
-            'accounts': [{'account_id': '2', 'name': 'High-Yield Savings', 'current_amount': str(c)}]}}
-           for i, (n, t, c, td) in enumerate([('Emergency fund', 10000, 6200, None), ('Summer trip', 2400, 950, (TODAY + timedelta(days=200)).isoformat())])]
+# Piggy banks, each over one or more accounts (id: [(account id, amount held there)])
+PIGGY_ROWS = [('1', 'Emergency fund', 10000, [('2', 6200)], None), ('2', 'Summer trip', 2400, [('2', 600), ('1', 350)], (TODAY + timedelta(days=200)).isoformat()),
+              ('3', 'College fund', 5000, [('1', 3)], None)]
+PIGGIES = []
+def piggy_json(pid, name, target, links, td, group=''):
+    names = {a['id']: a['attributes']['name'] for a in ACC}
+    cur = sum(a for _, a in links)
+    return {'id': pid, 'attributes': {'name': name, 'target_amount': str(target), 'current_amount': str(cur), 'left_to_save': str(target - cur), 'target_date': td, 'active': True,
+            'currency_code': 'USD', 'object_group_title': group,
+            'accounts': [{'account_id': a, 'name': names.get(a, ''), 'current_amount': str(c)} for a, c in links]}}
+PIGGIES[:] = [piggy_json(*r) for r in PIGGY_ROWS]
+def piggy_save(pid, body):
+    # like Firefly: an account can't be asked for more than its balance minus what the other piggy banks hold on it
+    cur = next((p for p in PIGGIES if p['id'] == pid), None)
+    at = cur['attributes'] if cur else {}
+    links = [(str(r['account_id']), float(r['current_amount'])) for r in body['accounts']] if 'accounts' in body else [(a['account_id'], float(a['current_amount'])) for a in at.get('accounts', [])]
+    errs = {}
+    for k, (aid, amt) in enumerate(links):
+        bal = float(next(a['attributes']['current_balance'] for a in ACC if a['id'] == aid))
+        other = sum(float(a['current_amount']) for p in PIGGIES if p['id'] != pid for a in p['attributes']['accounts'] if a['account_id'] == aid)
+        if amt > bal - other + 0.004: errs['accounts.%d.current_amount' % k] = ['This amount cannot be added to the piggy bank.']
+    if errs: raise Invalid(errs)
+    g = lambda k, d: body.get(k, at.get(k, d))
+    row = piggy_json(pid or str(max([int(p['id']) for p in PIGGIES] + [0]) + 1), g('name', ''), float(g('target_amount', 0)), links, g('target_date', None) or None, g('object_group_title', ''))
+    if cur: PIGGIES[PIGGIES.index(cur)] = row
+    else: PIGGIES.append(row)
+    return {'data': row}
 
 # Bills: three that the payees above charge every month, and a yearly one with no charges yet (due in 18 days)
 BILLS = [  # id, name, lowest, highest, repeats, first due date, group, payee
@@ -66,8 +90,12 @@ BILLS = [  # id, name, lowest, highest, repeats, first due date, group, payee
     ('2', 'Tunes Plus', 11.99, 11.99, 'monthly', date(2026, 1, 12), 'Subscriptions', 'Tunes Plus'),
     ('3', 'City Power & Light', 80, 115, 'monthly', date(2026, 1, 13), 'Home', 'City Power & Light'),
     ('4', 'Car insurance', 540, 540, 'yearly', TODAY + timedelta(days=18) - timedelta(days=365), 'Car', None),
+    # an INR bill, paid early in two parts, in Firefly's shape: amounts in the bill's currency, the USD figure in foreign_*
+    ('5', 'India Qardan', 100000, 100000, 'monthly', TODAY + timedelta(days=7) - timedelta(days=30), 'Family', None),
 ]
 BILL_OF = {b[7]: b for b in BILLS if b[7]}
+BILL_X = {}       # edits made through PUT /bills/{id}: fields the tuples above don't hold, and the ones they do
+BILL_NEXT = [100]
 
 TX = []
 # Every balance is worked out from the history, so it adds up whatever day it is: checking and savings start with
@@ -238,15 +266,41 @@ def bill_due(b, start, end):
 # A bill as Firefly answers it, for a date range: the days it's due in that range, and the charges that paid it
 def bill_json(b, q):
     bid, name, lo, hi, freq, first, grp, payee = b
+    x = BILL_X.get(bid, {})
     ranged = bool(q.get('start') and q.get('end'))
     paid = [{'transaction_group_id': g['id'], 'transaction_journal_id': g['id'], 'date': jd(g)['date']} for g in TX if ranged and jd(g)['bill_id'] == bid and in_range(g, q)]
+    if bid == '5':
+        day = lambda n: (TODAY - timedelta(days=n)).isoformat() + 'T12:00:00+00:00'
+        paid = [{'transaction_group_id': 'inr1', 'transaction_journal_id': 'inr1', 'date': day(3), 'amount': '42230.00', 'currency_code': 'INR'},
+                {'transaction_group_id': 'inr2', 'transaction_journal_id': 'inr2', 'date': day(2), 'amount': '57770.00', 'currency_code': 'INR', 'foreign_amount': '617.86', 'foreign_currency_code': 'USD'}] if ranged else []
     nxt = bill_due(b, TODAY.isoformat(), (TODAY + timedelta(days=400)).isoformat())
-    return {'id': bid, 'attributes': {'name': name, 'amount_min': '%.2f' % lo, 'amount_max': '%.2f' % hi, 'date': first.isoformat(), 'repeat_freq': freq, 'skip': 0,
-            'active': True, 'object_group_title': grp, 'currency_code': 'USD', 'notes': '', 'next_expected_match': nxt[0] if nxt else None,
-            'pay_dates': bill_due(b, q['start'], q['end']) if ranged else [], 'paid_dates': paid}}
+    at = {'name': name, 'amount_min': '%.2f' % lo, 'amount_max': '%.2f' % hi, 'date': first.isoformat(), 'repeat_freq': freq, 'skip': 0,
+          'active': True, 'object_group_title': grp, 'currency_code': 'INR' if bid == '5' else 'USD', 'notes': '', 'end_date': None, 'extension_date': None, 'next_expected_match': nxt[0] if nxt else None,
+          'pay_dates': bill_due(b, q['start'], q['end']) if ranged else [], 'paid_dates': paid}
+    at.update(x)
+    return {'id': bid, 'attributes': at}
 
 PREFS = {}       # Firefly user preferences (Money keeps its synced settings in one), kept until the server stops
 class NotFound(Exception): pass
+class Invalid(Exception): pass           # a 422 with Firefly's own wording, to show what the app does with a refusal
+def bill_check(b, cleared=()):
+    try:
+        if float(b['amount_min']) > float(b['amount_max']): return {'amount_max': ['The maximum amount cannot be less than the minimum amount.']}
+        if b.get('currency_code') not in (None, 'USD', 'INR', 'EUR'): return {'currency_code': ['The selected currency is invalid.']}
+        # like Firefly: end_date / extension_date, when sent, must be a real date after the first due date (null or '' is "not a valid date")
+        errs = {}
+        for k, label in (('end_date', 'end date'), ('extension_date', 'extension date')):
+            if k not in b: continue
+            if cleared and k in cleared and b[k] is None: continue
+            try: d = date.fromisoformat(str(b[k])[:10]) if b[k] else None
+            except ValueError: d = None
+            if d is None: errs[k] = ['The %s is not a valid date.' % label, 'The %s must be a date after date.' % label, 'The %s must be a date after 1970-01-02.' % label, 'The %s must be a date before 2038-01-17.' % label]
+            elif str(b.get('date', ''))[:10] and d <= date.fromisoformat(str(b['date'])[:10]): errs[k] = ['The %s must be a date after date.' % label]
+        if errs: return errs
+    except (KeyError, ValueError): return {'amount_min': ['The amount min field is required.']}
+def bill_extra(b):
+    out = {k: b[k] for k in ('skip', 'active', 'notes', 'end_date', 'extension_date', 'currency_code') if k in b}
+    return out
 
 def handle(path, q, method, body=None):
     body = body or {}
@@ -283,12 +337,35 @@ def handle(path, q, method, body=None):
             out.append({'id': bid, 'attributes': {'name': name, 'active': True, 'spent': [{'sum': '-%.2f' % spent, 'currency_code': 'USD'}]}})
         return page(out, q)
     if path == '/budget-limits': return page([{'id': '1', 'attributes': {'budget_id': '1', 'amount': '900'}}, {'id': '2', 'attributes': {'budget_id': '2', 'amount': '200'}}], q)
+    if path == '/piggy-banks' and method == 'POST': return piggy_save('', body)
+    m = re.match(r'/piggy-banks/(\d+)$', path)
+    if m and method == 'PUT': return piggy_save(m.group(1), body)
+    if m and method == 'DELETE': PIGGIES[:] = [p for p in PIGGIES if p['id'] != m.group(1)]; return None
+    if re.match(r'/piggy-banks/(\d+)/events$', path): return page([], q)
     if path == '/piggy-banks': return page(PIGGIES, q)
+    if path == '/bills' and method == 'POST':
+        bad = bill_check(body)
+        if bad: raise Invalid(bad)
+        BILL_NEXT[0] += 1; bid = str(BILL_NEXT[0])
+        BILLS.append((bid, body['name'], float(body['amount_min']), float(body['amount_max']), body['repeat_freq'], date.fromisoformat(body['date'][:10]), body.get('object_group_title') or None, None))
+        BILL_X[bid] = bill_extra(body); return {'data': bill_json(BILLS[-1], q)}
+    m = re.match(r'/bills/(\d+)$', path)
+    if m and method in ('PUT', 'DELETE', 'GET'):
+        i = next((k for k, b in enumerate(BILLS) if b[0] == m.group(1)), None)
+        if i is None: raise NotFound()
+        if method == 'DELETE': BILLS.pop(i); return None
+        if method == 'PUT':
+            cur = BILLS[i]; merged = {'name': cur[1], 'amount_min': cur[2], 'amount_max': cur[3], 'repeat_freq': cur[4], 'date': cur[5].isoformat(), 'object_group_title': cur[6], **body}
+            bad = bill_check(merged, [k for k in ('end_date', 'extension_date') if BILL_X.get(cur[0], {}).get(k)])
+            if bad: raise Invalid(bad)
+            BILLS[i] = (cur[0], merged['name'], float(merged['amount_min']), float(merged['amount_max']), merged['repeat_freq'], date.fromisoformat(str(merged['date'])[:10]), merged.get('object_group_title') or None, cur[7])
+            BILL_X[cur[0]] = {**BILL_X.get(cur[0], {}), **bill_extra(body)}
+        return {'data': bill_json(BILLS[i], q)}
     if path == '/bills': return page([bill_json(b, q) for b in BILLS], q)
     m = re.match(r'/bills/(\d+)/transactions$', path)
     if m: return page([g for g in TX if jd(g)['bill_id'] == m.group(1) and in_range(g, q)], q)
     if path in ('/tags', '/recurrences', '/rule-groups', '/rules', '/link-types', '/webhooks', '/available-budgets'): return page([], q)
-    if path == '/currencies': return page([{'id': '1', 'attributes': {'code': 'USD', 'name': 'US Dollar', 'symbol': '$', 'enabled': True, 'primary': True}}], q)
+    if path == '/currencies': return page([{'id': '1', 'attributes': {'code': 'USD', 'name': 'US Dollar', 'symbol': '$', 'enabled': True, 'primary': True}}, {'id': '2', 'attributes': {'code': 'INR', 'name': 'Indian Rupee', 'symbol': '₹', 'enabled': True, 'primary': False}}], q)
     if path == '/summary/basic': return {'net-worth-in-USD': {'monetary_value': '%.2f' % sum(float(a['attributes']['current_balance']) for a in ACC if a['attributes']['type'] in ('asset', 'liability'))}}
     if path == '/insight/expense/category': return expense_by_cat(q)
     if path == '/insight/expense/no-category': return expense_by_cat(q, True)
@@ -357,6 +434,18 @@ class H(BaseHTTPRequestHandler):
             elif re.match(r'^/tile/\d+/\d+/\d+\.png$', u.path):   # stands in for nginx's map pictures: a plain grid square
                 body = b'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#ecebe4"/><path d="M0 .5H256M.5 0V256M0 128H256M128 0V256" stroke="#d6d4ca"/></svg>'
                 self.send_response(200); self.send_header('Content-Type', 'image/svg+xml'); self.end_headers(); self.wfile.write(body)
+            elif u.path == '/geo':   # stands in for nginx's place search (Settings > Interstellar)
+                q = (parse_qs(u.query).get('q') or [''])[0].lower()
+                places = [{'name': 'Philadelphia', 'admin1': 'Pennsylvania', 'country': 'United States', 'latitude': 39.95233, 'longitude': -75.16379}, {'name': 'Lubbock', 'admin1': 'Texas', 'country': 'United States', 'latitude': 33.57786, 'longitude': -101.85517},
+                          {'name': 'London', 'admin1': 'England', 'country': 'United Kingdom', 'latitude': 51.50853, 'longitude': -0.12574}, {'name': 'Tromsø', 'admin1': 'Troms', 'country': 'Norway', 'latitude': 69.6496, 'longitude': 18.95508}]
+                body = json.dumps({'results': [x for x in places if q and x['name'].lower().startswith(q[:3])]}).encode()
+                self.send_response(200); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(body)
+            elif u.path.startswith('/wx/'):   # stands in for nginx's weather relay
+                body = json.dumps({'current': {'weather_code': 61}}).encode()
+                self.send_response(200); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(body)
+            elif re.match(r'^/fx/[ab]/USD(/[A-Z,]+)?$', u.path):   # stands in for nginx's exchange-rate proxy (core/fx.ts)
+                body = json.dumps({'base': 'USD', 'date': '2026-01-02', 'rates': {'INR': 83.9, 'EUR': 0.92, 'JPY': 150.25}}).encode()
+                self.send_response(200); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(body)
             else: self.send_response(404); self.end_headers()
             return
         if u.path == '/api/money-alive':       # Money's own "I'm here" (default.conf.template): no Firefly, no sign-in
@@ -378,12 +467,19 @@ class H(BaseHTTPRequestHandler):
         if not self.headers.get('X-Money'): self.send_response(403); self.end_headers(); return
         if u.path == '/api/money-ingest':      # stands in for app/ingest.js: the key Settings → Apple Pay shows
             self.send_response(200); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(b'{"key":"demo-key"}'); return
+        if u.path == '/api/money-pages':       # stands in for app/pages.js: which pages are used most
+            self.rfile.read(int(self.headers.get('Content-Length', 0)))
+            if method == 'GET':
+                self.send_response(200); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(b'{"top":[{"p":"budgets","n":3},{"p":"bills","n":2}]}'); return
+            self.send_response(204); self.end_headers(); return
         body = {}
         if method in ('POST', 'PUT'):
             raw = self.rfile.read(int(self.headers.get('Content-Length', 0)))
             try: body = json.loads(raw or b'{}')
             except ValueError: pass
         try: out = handle(u.path[len('/api/v1'):], q, method, body if isinstance(body, dict) else {})
+        except Invalid as e:
+            self.send_response(422); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(json.dumps({'message': 'The given data was invalid.', 'errors': e.args[0]}).encode()); return
         except NotFound:
             self.send_response(404); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(b'{"message":"Resource not found"}'); return
         if out is None: self.send_response(204); self.end_headers(); return

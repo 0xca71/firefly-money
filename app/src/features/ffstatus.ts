@@ -1,7 +1,7 @@
 import { App, el, fmtD } from '../core/base';
 import { FF, type FfState, api, ffSeen, ffSeenResponse, sleep } from '../core/api';
 import { refreshAll } from '../core/router';
-import { html, htmlList } from '../core/html';
+import { html, htmlList, raw } from '../core/html';
 
 /* ================= Firefly III connection pill =================
    Shows whether Firefly III answers. Every request the app makes already tells (core/api.ts ffSeen), and while the
@@ -40,9 +40,9 @@ function outText(): [string, string] {
 function paintOut() {
   let o = document.getElementById('ffOut');
   if (!o) { o = document.createElement('section'); o.id = 'ffOut'; o.className = 'ff-out'; o.setAttribute('role', 'alert'); el('app').appendChild(o); }
-  const [title, text] = outText();
+  const [title, text] = outText(), open = !!o.querySelector('details[open]');     // it repaints every few seconds: keep the fold as it was
   o.dataset.ff = FF.state;
-  o.innerHTML = String(html`<div class="ff-out-card"><span class="ff-out-ic">${OUT_ICON}</span><h2>${title}</h2><p>${text}</p>${chainHtml()}<button type="button" class="btn primary" data-onclick="App.ffCheck()">Try again</button><p class="ff-out-note">Checking again every few seconds</p></div>`);
+  o.innerHTML = String(html`<div class="ff-out-card"><span class="ff-out-ic">${OUT_ICON}</span><h2>${title}</h2><p>${text}</p><button type="button" class="btn primary" data-onclick="App.ffCheck()">Try again</button><p class="ff-out-note">Checking again every few seconds</p><details class="ff-details"${open ? raw(' open') : ''}><summary>Details</summary>${chainHtml()}</details></div>`);
 }
 /* ---------- Which part is down: this device → the Money server → Firefly III (and its token) ---------- */
 type Link = 'ok' | 'bad' | 'unknown';
@@ -130,6 +130,7 @@ function paint() {
   paintPop();
   // Money keeps no copy of Firefly's data, so while it can't be reached the page gives way to a screen saying so
   const bad = st === 'down' || st === 'auth' || st === 'offline';
+  if (bad && !wasDown) App.closeDrawer();      // don't leave an open transaction's data showing over the out-screen
   document.documentElement.classList.toggle('ff-out', bad);
   if (bad) paintOut();
   let a = document.getElementById('ffAlert');
@@ -210,7 +211,7 @@ async function check() {
   // the next one; a hidden page waits until it's shown again (visibilitychange below)
   if (document.visibilityState === 'visible') pingTimer = setTimeout(check, FF.state === 'ok' || FF.state === 'checking' ? PING_OK : PING_DOWN);
 }
-setInterval(paint, 15e3);      // keeps "checked 20s ago" honest
+setInterval(() => { if (!document.hidden) paint(); }, 15e3);      // keeps "checked 20s ago" honest
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); else clearTimeout(pingTimer); });
 addEventListener('focus', () => { if (Date.now() - FF.at > 3e3) check(); });
 addEventListener('online', () => check());

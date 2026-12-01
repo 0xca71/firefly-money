@@ -1,9 +1,11 @@
 import { Html, html, htmlList, raw } from '../core/html';
 import { getAll } from '../core/api';
-import { absDiff, type ApiData, App, fmtD, fmtDate, fmtDay, isoDate, leadDays, money, money0, pad, type Period, todayIso, txHref, weekOrder } from '../core/base';
+import { absDiff, type ApiData, App, fmtD, fmtDate, fmtDay, isoDate, leadDays, money, money0, parseIso, type Period, shortMoney, todayIso, txHref, weekOrder } from '../core/base';
 import { SERIES, normGroup, signed, type Group } from '../core/feed';
-import { addDays } from '../core/helpers';
+import { addDays, LS, daysBetween } from '../core/helpers';
 import type { Account } from '../core/lists';
+import { panelHead } from '../core/ui';
+import { t } from '../core/spanish';
 
 /* ---------- Shapes the charts share: smooth lines, donuts and progress rings ---------- */
 // A smooth line through the points. Monotone (as d3's curveMonotoneX), so it never bulges past a peak or dips
@@ -28,23 +30,25 @@ export function smoothPath(pts: [number, number][]) {
   return d;
 }
 export { SERIES };
-export type Part = { name: string, v: number, color?: string, go?: string };
+export type Part = { name: string, v: number, color?: string, go?: string, detail?: string, key?: string };
 // A ring split into parts, with something (the total) in the middle. Each slice is a dashed circle, so it can sweep
 // in (see .anim in money.css): --at is when it starts, as a share of the sweep.
 // go: where the total in the middle leads; each part's own go is where its slice does
 export function donut(parts: Part[], middle: Html | string, label: string, go?: string) {
+  return html`<div class="donut"><svg viewBox="0 0 120 120" role="img" aria-label="${label}"><circle class="base" cx="60" cy="60" r="48"/>${donutSegments(parts, 48)}</svg><div class="mid"${go ? html` data-go="${go}" title="See these transactions"` : ''}>${middle}</div></div>`;
+}
+function donutSegments(parts: Part[], radius: number) {
   const total = parts.reduce((s, p) => s + p.v, 0) || 1, gap = parts.length > 1 ? .9 : 0;
   let at = 0;
-  const segs = htmlList(parts.map((p, i) => {
+  return htmlList(parts.map((p, i) => {
     const len = Math.max(0, p.v / total * 100 - gap), off = at; at += p.v / total * 100;
-    return html`<circle class="seg" cx="60" cy="60" r="48" pathLength="100" stroke="${p.color || SERIES[i % SERIES.length]}" stroke-dasharray="${len.toFixed(2)} ${(100 - len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" style="--at:${(off / 100).toFixed(3)}" data-tip="${p.name + ' · ' + money0(p.v) + ' · ' + Math.round(p.v / total * 100) + '%'}" data-i="${i}"${p.go ? html` data-go="${p.go}"` : ''}></circle>`;
+    return html`<circle class="seg" cx="60" cy="60" r="${radius}" pathLength="100" stroke="${p.color || SERIES[i % SERIES.length]}" stroke-dasharray="${len.toFixed(2)} ${(100 - len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" style="--at:${(off / 100).toFixed(3)}" data-tip="${p.name + ' · ' + money0(p.v) + ' · ' + Math.round(p.v / total * 100) + '%'}${p.detail ? '\n' + p.detail : ''}" data-i="${i}"${p.key ? html` data-cat="${p.key}"` : ''}${p.go ? html` data-go="${p.go}"` : ''}></circle>`;
   }));
-  return html`<div class="donut"><svg viewBox="0 0 120 120" role="img" aria-label="${label}"><circle class="base" cx="60" cy="60" r="48"/>${segs}</svg><div class="mid"${go ? html` data-go="${go}" title="See these transactions"` : ''}>${middle}</div></div>`;
 }
 // A breakdown of a whole (spending by category, payees, income sources): a donut with the total in the middle, then
 // a row for each part with its colour, a bar and its share. The biggest six get colours and their own slice; the rest
 // are grey and share one slice. limit: rows listed (the others are summed into one); ring false: the rows only.
-export type Share = { name: string, v: number, href?: string, sub?: Html | string };
+export type Share = { name: string, v: number, href?: string, sub?: Html | string, children?: { name: string, v: number }[] };
 // go: where the total leads (all of it); a row's href is where its slice, name and bar lead; rest: where the grouped row does
 export function shareChart(rows: Share[], middle: Html | string, label: string, o: { limit?: number, ring?: boolean, other?: string, go?: string, rest?: string } = {}) {
   rows = rows.filter(r => r.v > 0).sort((a, b) => b.v - a.v);
@@ -52,12 +56,52 @@ export function shareChart(rows: Share[], middle: Html | string, label: string, 
   const limit = o.limit || 6, total = rows.reduce((s, r) => s + r.v, 0), shown: (Share & { c: string })[] = rows.slice(0, limit).map((r, i) => ({ ...r, c: i < 6 ? SERIES[i] : 'var(--muted)' }));
   const rest = rows.slice(limit);
   if (rest.length === 1) shown.push({ ...rest[0], c: 'var(--muted)' });
-  else if (rest.length) shown.push({ name: o.other || 'Everything else', v: rest.reduce((s, r) => s + r.v, 0), c: 'var(--muted)', sub: rest.length + ' more', href: o.rest });
-  const slices: Part[] = shown.slice(0, 6).map(r => ({ name: r.name, v: r.v, color: r.c, go: r.href })), grey = shown.slice(6).reduce((s, r) => s + r.v, 0);
-  if (grey) slices.push({ name: shown.length > 7 ? 'Everything else' : shown[6].name, v: grey, color: 'var(--muted)', go: shown.length > 7 ? o.rest : shown[6].href });
+  else if (rest.length) {
+    const sums = new Map<string, number>(), untagged: { name: string, v: number }[] = [];
+    for (const r of rest) for (const child of r.children || []) {
+      if (child.name === r.name) untagged.push({ name: r.name, v: child.v });
+      else sums.set(child.name, (sums.get(child.name) || 0) + child.v);
+    }
+    const ranked = [...sums].sort((a, b) => b[1] - a[1]), top = ranked.slice(0, 4), other = ranked.slice(4).reduce((s, x) => s + x[1], 0);
+    const children = [...untagged, ...top.map(([name, v]) => ({ name, v })), ...(other > 0 ? [{ name: t('Other tags'), v: other }] : [])];
+    shown.push({ name: o.other || t('Everything else'), v: rest.reduce((s, r) => s + r.v, 0), c: 'var(--muted)', sub: t('{count} more', { count: rest.length }), href: o.rest, children });
+  }
+  // Keep the category-name child: it represents the part of this category with no tags.
+  const tagDetail = (r: Share) => (r.children || []).map(x => x.name + ' · ' + money0(x.v)).join('\n');
+  const slices: Part[] = shown.slice(0, 6).map(r => ({ name: r.name, v: r.v, color: r.c, go: r.href, detail: tagDetail(r), key: r.name })), greyRows = shown.slice(6), grey = greyRows.reduce((s, r) => s + r.v, 0);
+  const greyName = shown.length > 7 ? t('Everything else') : shown[6]?.name;
+  if (grey) slices.push({ name: greyName!, v: grey, color: 'var(--muted)', go: shown.length > 7 ? o.rest : shown[6].href, detail: greyRows.map(tagDetail).filter(Boolean).join('\n'), key: greyName });
   const most = Math.max(1, ...shown.map(r => r.v));
-  const list = html`<div class="parts">${htmlList(shown.map(r => html`<div class="part"${r.href ? html` data-go="${r.href}"` : ''}><i style="background:${r.c}"></i><span class="name">${r.href ? html`<a href="${r.href}">${r.name}</a>` : r.name}${r.sub ? html`<span class="sub-s">${r.sub}</span>` : ''}</span><span class="track"><span class="fill" style="width:${(r.v / most * 100).toFixed(1)}%;background:${r.c}"></span></span><span class="num">${(r.v / total * 100).toFixed(0)}%</span></div>`))}</div>`;
-  return o.ring === false ? list : html`<div class="share">${donut(slices, middle, label, o.go)}${list}</div>`;
+  const list = html`<div class="parts">${htmlList(shown.map(r => html`<div class="part-wrap"><div class="part" data-cat="${r.name}"${r.href ? html` data-go="${r.href}"` : ''}${r.children && r.children.length ? html` data-tip="${r.name}\n${tagDetail(r)}"` : ''}><i style="background:${r.c}"></i><span class="name">${r.href ? html`<a href="${r.href}">${r.name}</a>` : r.name}${r.sub ? html`<span class="sub-s">${r.sub}</span>` : ''}</span><span class="track"><span class="fill" style="width:${(r.v / most * 100).toFixed(1)}%;background:${r.c}"></span></span><span class="num">${(r.v / total * 100).toFixed(0)}%</span></div></div>`))}</div>`;
+  const children = shown.flatMap((r, i) => (r.children || []).filter(x => x.v > 0).map(x => ({ ...x, parent: i > 5 ? greyName! : r.name, color: r.c })));
+  const inner = children.length ? nestedTagRing(children, total) : '';
+  return o.ring === false ? list : html`<div class="share">${inner ? html`<div class="donut nested-donut"><svg viewBox="0 0 120 120" role="img" aria-label="${label}"><circle class="base" cx="60" cy="60" r="48"/>${donutSegments(slices, 48)}${inner}</svg><div class="mid"${o.go ? html` data-go="${o.go}" title="See these transactions"` : ''}>${middle}</div></div>` : donut(slices, middle, label, o.go)}${list}</div>`;
+}
+function nestedTagRing(children: ({ name: string, v: number, parent: string, color: string })[], total: number) {
+  const gap = .9; let at = 0;
+  return htmlList(children.map((x, i) => {
+    const len = Math.max(0, x.v / total * 100 - gap), off = at; at += x.v / total * 100;
+    const tip = x.name === x.parent ? x.parent + ' · ' + money0(x.v) + ' · ' + Math.round(x.v / total * 100) + '%' : x.parent + '\n' + x.name + ' · ' + money0(x.v) + ' · ' + Math.round(x.v / total * 100) + '%';
+    return html`<circle class="seg tag-seg" cx="60" cy="60" r="48" pathLength="100" stroke="${x.color}" stroke-opacity="${i % 3 === 0 ? '.62' : i % 3 === 1 ? '.82' : '1'}" stroke-dasharray="${len.toFixed(2)} ${(100 - len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" style="--at:${(off / 100).toFixed(3)}" data-parent="${x.parent}" data-tip="${tip}"></circle>`;
+  }));
+}
+// Tag amounts for the movements represented by category insight totals. Insights already net refunds and exclusions;
+// reconciling raw movements here keeps each category's tag ring equal to the amount shown by its outer slice.
+export async function categoryTagBreakdown(start: string, end: string, categories: { name: string, v: number }[]) {
+  const groups = await getAll('/transactions', { start, end, type: 'withdrawal' }), totals = new Map<string, Map<string, number>>();
+  for (const rawGroup of groups) for (const s of normGroup(rawGroup).splits) {
+    if (s.type !== 'withdrawal') continue;
+    const category = s.category || 'Uncategorized', tags = s.tags.length ? s.tags : [category], amount = Math.abs(s.amount) / tags.length;
+    let sums = totals.get(category); if (!sums) totals.set(category, sums = new Map());
+    for (const tag of tags) sums.set(tag, (sums.get(tag) || 0) + amount);
+  }
+  for (const category of categories) {
+    let sums = totals.get(category.name); if (!sums) totals.set(category.name, sums = new Map());
+    const actual = [...sums.values()].reduce((sum, value) => sum + value, 0);
+    if (actual > category.v && actual > 0) for (const [tag, value] of sums) sums.set(tag, value * category.v / actual);
+    else if (actual < category.v) sums.set(category.name, (sums.get(category.name) || 0) + category.v - actual);
+  }
+  return totals;
 }
 // A small trend line with a soft fill under it, stretched to its box (a number tile's picture)
 export function miniLine(vals: number[], color: string, label: string) {
@@ -66,25 +110,31 @@ export function miniLine(vals: number[], color: string, label: string) {
   const line = smoothPath(vals.map((v, i) => [W * i / Math.max(1, n - 1), 4 + (H - 8) * (1 - (v - lo) / (hi - lo))]));
   return html`<svg class="mini-line" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${label}"><path d="${line} L${W} ${H} L0 ${H} Z" fill="${color}" fill-opacity=".14"/><path d="${line}" fill="none" stroke="${color}" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>`;
 }
-// How far along something is (a goal, a loan), as a ring with the percentage (or `mid`) in the middle
+// The real share used, for budgets that can pass 100%: whole numbers, "300%+" past 300 so a tiny budget with a big spend stays short
+export const PCT_CAP = 300;
+export function pctLabel(pct: number) { const p = Number.isFinite(pct) ? Math.max(0, pct) : 0; return p > PCT_CAP ? PCT_CAP + '%+' : Math.round(p) + '%'; }
+// How much of the ring is the second lap: the share over 100%, at most one full extra lap
+export function overLap(pct: number) { return Number.isFinite(pct) && pct > 100 ? Math.min(100, pct - 100) : 0; }
+// How far along something is (a goal, a budget), as a ring with the percentage (or `mid`) in the middle. Past 100% the ring stays full and a
+// thinner second lap shows the excess (one extra lap at most).
 export function ring(pct: number, cls = '', sub = '', mid = '') {
-  const p = Math.max(0, Math.min(100, pct));
-  return html`<div class="ring ${cls}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="base" cx="60" cy="60" r="50"/><circle class="seg" cx="60" cy="60" r="50" pathLength="100" stroke-dasharray="${p.toFixed(2)} ${(100 - p).toFixed(2)}" style="--at:0"/></svg><div class="mid"><strong class="num">${mid || p.toFixed(0) + '%'}</strong>${sub ? html`<span>${sub}</span>` : ''}</div></div>`;
+  const p = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0)), o = overLap(pct), label = mid || pctLabel(pct);
+  const lap = o > 0 ? html`<circle class="lap" cx="60" cy="60" r="50" pathLength="100" stroke-dasharray="${o.toFixed(2)} ${(100 - o).toFixed(2)}" style="--at:1"/>` : '';
+  return html`<div class="ring ${cls}${o > 0 ? ' over' : ''}"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="base" cx="60" cy="60" r="50"/><circle class="seg" cx="60" cy="60" r="50" pathLength="100" stroke-dasharray="${p.toFixed(2)} ${(100 - p).toFixed(2)}" style="--at:0"/>${lap}</svg><div class="mid"><strong class="num${label.length > 3 ? ' l' + Math.min(5, label.length) : ''}">${label}</strong>${sub ? html`<span>${sub}</span>` : ''}</div></div>`;
 }
 
 // Two amounts over time (earned and spent) as smooth lines, the first with a soft fill under it
 export type LinePoint = { label: string, a: number, b: number, go?: string };     // go: what the point opens (see drill in polish.ts)
-const short$ = (v: number) => v >= 1e6 ? '$' + +(v / 1e6).toFixed(1) + 'm' : v >= 1e3 ? '$' + +(v / 1e3).toFixed(1) + 'k' : '$' + Math.round(v);
 function niceMax(v: number) { const p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
 // The hover/tap strip around one point, a step wide but kept inside the plot (the first and last would stick out half a step)
 const hitBox = (cx: number, step: number, lo: number, hi: number) => { const a = Math.max(lo, cx - step / 2), b = Math.min(hi, cx + step / 2); return raw(`x="${a.toFixed(1)}" width="${(b - a).toFixed(1)}"`); };
 export function twoLines(pts: LinePoint[], names: [string, string], colors: [string, string], label: string, size?: { w: number, h: number }) {
   const W = size ? size.w : innerWidth < 600 ? 360 : 640, H = size ? size.h : innerWidth < 600 ? 220 : 280, pl = 46, pr = 8, pt = 10, pb = 26, n = pts.length, base = H - pb;
-  const max = niceMax(Math.max(1, ...pts.flatMap(p => [p.a, p.b])) / 4) * 4;     // four even steps
+  const max = niceMax(Math.max(100, ...pts.flatMap(p => [p.a, p.b])) / 4) * 4;     // four even steps
   const x = (i: number) => pl + (W - pl - pr) * (n < 2 ? .5 : i / (n - 1)), y = (v: number) => pt + (base - pt) * (1 - v / max);
   const la = smoothPath(pts.map((p, i) => [x(i), y(p.a)])), lb = smoothPath(pts.map((p, i) => [x(i), y(p.b)]));
   const area = la + ' L' + x(n - 1).toFixed(1) + ' ' + base + ' L' + x(0).toFixed(1) + ' ' + base + ' Z';
-  const grid = htmlList([0, 1, 2, 3, 4].map(k => { const v = max * k / 4, yy = y(v).toFixed(1); return html`<line x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text x="${pl - 8}" y="${(+yy + 4).toFixed(1)}" text-anchor="end">${short$(v)}</text>`; }));
+  const grid = htmlList([0, 1, 2, 3, 4].map(k => { const v = max * k / 4, yy = y(v).toFixed(1); return html`<line x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text x="${pl - 8}" y="${(+yy + 4).toFixed(1)}" text-anchor="end" class="ax-amt">${shortMoney(v)}</text>`; }));
   const every = Math.max(1, Math.ceil(n / 6)), ticks = htmlList(pts.map((p, i) => (i % every || x(n - 1) - x(i) < 50) && i !== n - 1 ? '' : html`<text x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${p.label}</text>`));
   const hits = htmlList(pts.map((p, i) => html`<rect ${hitBox(x(i), (W - pl - pr) / Math.max(1, n - 1), pl, W - pr)} y="0" height="${base}" fill="transparent" data-tip="${p.label + '\n' + names[0] + ' ' + money0(p.a) + '\n' + names[1] + ' ' + money0(p.b)}"${p.go ? html` data-go="${p.go}"` : ''}/>`));
   return html`<svg class="lines" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}"><defs><linearGradient id="lg-a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${colors[0]}" stop-opacity=".32"/><stop offset="1" stop-color="${colors[0]}" stop-opacity="0"/></linearGradient></defs><g class="grid">${grid}</g><path class="area" d="${area}" fill="url(#lg-a)" style="color:${colors[0]}"/><path class="draw" pathLength="1" d="${la}" fill="none" stroke="${colors[0]}" stroke-width="2.6" stroke-linecap="round"/><path class="draw late" pathLength="1" d="${lb}" fill="none" stroke="${colors[1]}" stroke-width="2.2" stroke-linecap="round"/>${ticks}${hits}</svg><div class="legend"><span><i class="lg-ln" style="--c:${colors[0]};--w:2.6px"></i>${names[0]}</span><span><i class="lg-ln" style="--c:${colors[1]};--w:2.2px"></i>${names[1]}</span></div>`;
@@ -97,11 +147,11 @@ export function paceChart(days: number[], before: number[], dim: number, label: 
   const W = innerWidth < 600 ? 360 : 640, H = innerWidth < 600 ? 210 : 250, pl = 46, pr = 10, pt = 12, pb = 26, base = H - pb;
   const run = (v: number[]) => { let t = 0; return v.map(x => (t += x)); };
   const a = run(days), b = run(before), n = Math.max(dim, b.length);
-  const max = niceMax(Math.max(1, ...a, ...b) / 4) * 4;
+  const max = niceMax(Math.max(100, ...a, ...b) / 4) * 4;
   const x = (i: number) => pl + (W - pl - pr) * (n < 2 ? .5 : i / (n - 1)), y = (v: number) => pt + (base - pt) * (1 - v / max);
   const la = a.length > 1 ? smoothPath(a.map((v, i) => [x(i), y(v)])) : '', lb = b.length > 1 ? smoothPath(b.map((v, i) => [x(i), y(v)])) : '';
   const area = la && la + ' L' + x(a.length - 1).toFixed(1) + ' ' + base + ' L' + x(0).toFixed(1) + ' ' + base + ' Z';
-  const grid = htmlList([0, 1, 2, 3, 4].map(k => { const v = max * k / 4, yy = y(v).toFixed(1); return html`<line x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text x="${pl - 8}" y="${(+yy + 4).toFixed(1)}" text-anchor="end">${short$(v)}</text>`; }));
+  const grid = htmlList([0, 1, 2, 3, 4].map(k => { const v = max * k / 4, yy = y(v).toFixed(1); return html`<line x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text x="${pl - 8}" y="${(+yy + 4).toFixed(1)}" text-anchor="end" class="ax-amt">${shortMoney(v)}</text>`; }));
   const ticks = htmlList([1, 8, 15, 22, n].filter((d, i, l) => d <= n && l.indexOf(d) === i).map(d => html`<text x="${x(d - 1).toFixed(1)}" y="${H - 6}" text-anchor="${d === 1 ? 'start' : d === n ? 'end' : 'middle'}">${d}</text>`));
   const i = a.length - 1, dot = i >= 0 ? html`<circle class="pace-dot" cx="${x(i).toFixed(1)}" cy="${y(a[i]).toFixed(1)}" r="4.5" fill="var(--accent)"/>` : '';
   const hits = htmlList([...Array(n)].map((_, d) => html`<rect ${hitBox(x(d), (W - pl - pr) / Math.max(1, n - 1), pl, W - pr)} y="0" height="${base}" fill="transparent" data-tip="${'Day ' + (d + 1) + (d < a.length ? '\n' + label[0] + ' ' + money0(a[d]) : '') + (d < b.length ? '\n' + label[1] + ' ' + money0(b[d]) : '')}"${dayGo && d < a.length ? html` data-go="${dayGo(d + 1)}"` : ''}/>`));
@@ -125,9 +175,9 @@ export function barChart(pts: { label: string, v: number | null, go?: string, pa
 // Labels thin out so they never run into each other; every slot keeps its tip (full name and both amounts).
 export function pairBars(pts: (LinePoint & { tip?: string })[], names: [string, string], colors: [string, string], label: string) {
   const W = innerWidth < 600 ? 360 : 640, H = innerWidth < 600 ? 220 : 260, pl = 46, pr = 4, pt = 10, pb = 26, n = pts.length, base = H - pb;
-  const max = niceMax(Math.max(1, ...pts.flatMap(p => [p.a, p.b])) / 4) * 4, slot = (W - pl - pr) / Math.max(1, n), bw = Math.max(3, Math.min(26, slot * .32));
+  const max = niceMax(Math.max(100, ...pts.flatMap(p => [p.a, p.b])) / 4) * 4, slot = (W - pl - pr) / Math.max(1, n), bw = Math.max(3, Math.min(26, slot * .32));
   const y = (v: number) => pt + (base - pt) * (1 - v / max), every = Math.max(1, Math.ceil(n / Math.floor((W - pl) / 58)));
-  const grid = htmlList([0, 1, 2, 3, 4].map(k => { const v = max * k / 4, yy = y(v).toFixed(1); return html`<line x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text x="${pl - 8}" y="${(+yy + 4).toFixed(1)}" text-anchor="end">${short$(v)}</text>`; }));
+  const grid = htmlList([0, 1, 2, 3, 4].map(k => { const v = max * k / 4, yy = y(v).toFixed(1); return html`<line x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text x="${pl - 8}" y="${(+yy + 4).toFixed(1)}" text-anchor="end" class="ax-amt">${shortMoney(v)}</text>`; }));
   const bars = htmlList(pts.map((p, i) => {
     const cx = pl + slot * i + slot / 2, gap = Math.min(3, bw / 4), bar = (v: number, x: number, c: string, j: number) => html`<rect class="bar" style="--j:${i}" x="${x.toFixed(1)}" y="${y(v).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(v > 0 ? 1.5 : 0, base - y(v)).toFixed(1)}" rx="${Math.min(6, bw / 3).toFixed(1)}" fill="${c}"${j ? raw(' opacity=".85"') : ''}/>`;
     const lab = p.label.length > 10 ? p.label.slice(0, 9) + '…' : p.label;
@@ -142,9 +192,9 @@ export function pairBars(pts: (LinePoint & { tip?: string })[], names: [string, 
 export type BudgetMonth = { label: string, short: string, spent: number, limit: number, go?: string };
 export function budgetMonthsChart(pts: BudgetMonth[], alertPct: number, label: string) {
   const W = 360, H = 150, pl = 40, pr = 4, pt = 10, pb = 22, n = Math.max(1, pts.length), base = H - pb;
-  const max = niceMax(Math.max(1, ...pts.flatMap(p => [p.spent, p.limit])) / 3) * 3, slot = (W - pl - pr) / n, bw = Math.max(4, Math.min(24, slot * .62));
+  const max = niceMax(Math.max(100, ...pts.flatMap(p => [p.spent, p.limit])) / 3) * 3, slot = (W - pl - pr) / n, bw = Math.max(4, Math.min(24, slot * .62));
   const y = (v: number) => pt + (base - pt) * (1 - v / max), every = n > 6 ? 2 : 1;
-  const grid = htmlList([0, 1, 2, 3].map(k => { const v = max * k / 3, yy = y(v).toFixed(1); return html`<line x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text x="${pl - 6}" y="${(+yy + 4).toFixed(1)}" text-anchor="end">${short$(v)}</text>`; }));
+  const grid = htmlList([0, 1, 2, 3].map(k => { const v = max * k / 3, yy = y(v).toFixed(1); return html`<line x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text x="${pl - 6}" y="${(+yy + 4).toFixed(1)}" text-anchor="end" class="ax-amt">${shortMoney(v)}</text>`; }));
   const bars = htmlList(pts.map((p, i) => {
     const cx = pl + slot * i + slot / 2, last = i === n - 1, tone = !p.limit ? 'var(--muted)' : p.spent > p.limit ? 'var(--spend)' : p.spent >= p.limit * alertPct / 100 ? 'var(--warn)' : 'var(--good)';
     const tip = p.label + '\nSpent ' + money0(p.spent) + (p.limit ? '\nBudget ' + money0(p.limit) : '\nNo amount set');
@@ -158,11 +208,11 @@ export function budgetMonthsChart(pts: BudgetMonth[], alertPct: number, label: s
 // limit: this month's amount (0 for none); ahead: the month-end total at the pace so far (0 for none)
 export function budgetPaceChart(now: number[], usual: number[], limit: number, len: number, ahead: number, names: [string, string], label: string) {
   const W = 360, H = 170, pl = 40, pr = 8, pt = 12, pb = 24, base = H - pb, n = Math.max(2, len);
-  const max = niceMax(Math.max(1, limit, ahead, ...now, ...usual) / 3) * 3;
+  const max = niceMax(Math.max(100, limit, ahead, ...now, ...usual) / 3) * 3;
   const x = (i: number) => pl + (W - pl - pr) * i / (n - 1), y = (v: number) => pt + (base - pt) * (1 - v / max);
   const line = (v: number[]) => v.length > 1 ? smoothPath(v.map((c, i) => [x(i), y(c)])) : '';
   const ln = line(now), lu = line(usual), i = now.length - 1;
-  const grid = htmlList([0, 1, 2, 3].map(k => { const v = max * k / 3, yy = y(v).toFixed(1); return html`<line x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text x="${pl - 6}" y="${(+yy + 4).toFixed(1)}" text-anchor="end">${short$(v)}</text>`; }));
+  const grid = htmlList([0, 1, 2, 3].map(k => { const v = max * k / 3, yy = y(v).toFixed(1); return html`<line x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text x="${pl - 6}" y="${(+yy + 4).toFixed(1)}" text-anchor="end" class="ax-amt">${shortMoney(v)}</text>`; }));
   const ticks = htmlList([1, 8, 15, 22, n].filter((d, k, l) => d <= n && l.indexOf(d) === k).map(d => html`<text x="${x(d - 1).toFixed(1)}" y="${H - 6}" text-anchor="${d === 1 ? 'start' : d === n ? 'end' : 'middle'}">${d}</text>`));
   const hits = htmlList([...Array(n)].map((_, d) => html`<rect ${hitBox(x(d), (W - pl - pr) / (n - 1), pl, W - pr)} y="0" height="${base}" fill="transparent" data-tip="${'Day ' + (d + 1) + (d < now.length ? '\n' + names[0] + ' ' + money0(now[d]) : '') + (d < usual.length ? '\n' + names[1] + ' ' + money0(usual[d]) : '')}"/>`));
   return html`<svg class="lines bpace" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}"><g class="grid">${grid}</g>${limit ? html`<line class="lim" x1="${pl}" x2="${W - pr}" y1="${y(limit).toFixed(1)}" y2="${y(limit).toFixed(1)}"/>` : ''}${lu ? html`<path d="${lu}" fill="none" stroke="var(--muted)" stroke-width="2" stroke-dasharray="5 4" stroke-linecap="round" opacity=".8"/>` : ''}${ahead && i >= 0 ? html`<line class="ahead" x1="${x(i).toFixed(1)}" y1="${y(now[i]).toFixed(1)}" x2="${x(n - 1).toFixed(1)}" y2="${y(ahead).toFixed(1)}"/>` : ''}${ln ? html`<path d="${ln}" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round"/>` : ''}${i >= 0 ? html`<circle cx="${x(i).toFixed(1)}" cy="${y(now[i]).toFixed(1)}" r="4.5" fill="var(--accent)"/>` : ''}${ticks}${hits}</svg>`;
@@ -210,7 +260,7 @@ function sparkline(vals: number[], owed: boolean) {
   return html`<svg class="spark ${hi === lo ? 'flat' : good ? 'good' : 'bad'}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-tip="${tip}" aria-hidden="true"><polyline points="${pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}"/><circle cx="${pts[pts.length - 1][0]}" cy="${pts[pts.length - 1][1].toFixed(1)}" r="2"/></svg>`;
 }
 
-/* ---------- Activity grid: a year of days like GitHub's, weeks as columns, darker days cost more ---------- */
+/* ---------- Activity grid: a year of days like GitHub's, weeks as columns, stronger colour = more spent ---------- */
 export type AgDay = { iso: string, v: number, n: number, level: number };
 const AG_WEEKS = 53;
 // The days from the start of the period (at most the last 53 weeks of it, up to today), each with its level 0-4:
@@ -235,14 +285,14 @@ export const activityCell = (_weeks: number) => 14;
 export const ACTIVITY_RANGES: Record<string, string> = { '1m': '1M', '3m': '3M', '6m': '6M', year: 'This year', all: 'All' };
 // The days an Overview range covers, up to today: 1m/3m/6m back from today, the year so far, or everything from the first purchase
 export function activityRange(key: string, today: string, first: string) {
-  const back = (n: number) => { const d = new Date(today + 'T12:00:00'); d.setMonth(d.getMonth() - n); return addDays(isoDate(d), 1); };
+  const back = (n: number) => { const d = parseIso(today); d.setMonth(d.getMonth() - n); return addDays(isoDate(d), 1); };
   const start = key === '1m' ? back(1) : key === '3m' ? back(3) : key === '6m' ? back(6) : key === 'all' ? (first || today) : today.slice(0, 4) + '-01-01';
   return { start, end: today };
 }
 export function activityPanel(buys: { date: string, amount: number }[], start: string, end: string, tile?: { range: string, weeks?: number }) {
   const days = activityDays(buys, start, end, todayIso(), tile ? 2000 : AG_WEEKS);
   if (!days.length || !buys.length) return tile ? html`<section class="panel chart ag-card" aria-label="Activity"><p class="ag-none">No spending in this range.</p></section>` : '';
-  const lead = leadDays(new Date(days[0].iso + 'T12:00:00'));    // blank cells before the first day, so each row is one weekday
+  const lead = leadDays(parseIso(days[0].iso));    // blank cells before the first day, so each row is one weekday
   const t = todayIso();
   let cells: Html | string = '';
   for (let i = 0; i < lead; i++) cells = html`${cells}<span class="ag-c pad"></span>`;
@@ -271,9 +321,10 @@ export function activityPanel(buys: { date: string, amount: number }[], start: s
   const byMonth = new Map<string, { v: number, n: number, d: number }>();
   days.forEach(d => { const m = d.iso.slice(0, 7), x = byMonth.get(m) || { v: 0, n: 0, d: 0 }; x.v += d.v; x.n += d.n; if (d.v) x.d++; byMonth.set(m, x); });
   const active = days.filter(d => d.v).length, top = days.reduce<AgDay | null>((b, d) => !b || d.v > b.v ? d : b, null);
-  const summary = active + ' of ' + days.length + ' days with spending' + (top && top.v ? '; the biggest was ' + fmtDate(top.iso) + ' at ' + money0(top.v) : '');
+  const priv = !!LS.get('privacy', false);
+  const summary = active + ' of ' + days.length + ' days with spending' + (top && top.v ? '; the biggest was ' + fmtDate(top.iso) + (priv ? '' : ' at ' + money0(top.v)) : '');
   const rows = htmlList([...byMonth].map(([m, x]) => html`<tr><td><a href="${txHref({ type: 'withdrawal' }, { start: m + '-01', end: days.filter(d => d.iso.startsWith(m)).pop()!.iso })}">${fmtD(m + '-01', { month: 'long', year: 'numeric' })}</a></td><td class="num">${x.d}</td><td class="num">${x.n}</td><td class="num">${money0(x.v)}</td></tr>`));
-  return html`<section class="panel chart ag-card" aria-label="Activity"><div class="ag-scroll"><div class="ag-wrap" style="--agm:${activityCell(cols)}px"><div class="ag-months" aria-hidden="true">${months}</div><div class="ag-grid" role="img" aria-label="Spending each day, darker means more spent: ${summary}">${cells}</div></div></div><div class="sr-only"><p>${summary}</p><table class="tbl"><caption>Spending by month</caption><thead><tr><th scope="col">Month</th><th scope="col">Days</th><th scope="col">Purchases</th><th scope="col">Spent</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+  return html`<section class="panel chart ag-card" aria-label="Activity"><div class="ag-scroll"><div class="ag-wrap" style="--agm:${activityCell(cols)}px"><div class="ag-months" aria-hidden="true">${months}</div><div class="ag-grid" role="img" aria-label="Spending each day, stronger colour means more spent: ${summary}">${cells}</div></div></div><div class="sr-only"><p>${summary}</p><table class="tbl"><caption>Spending by month</caption><thead><tr><th scope="col">Month</th><th scope="col">Days</th><th scope="col">Purchases</th><th scope="col">Spent</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
 }
 
 /* ---------- Daily spending heatmap ---------- */
@@ -281,20 +332,21 @@ function heatmapPanel(cur: Period, groups: Group[]) {
   const by: Record<string, number> = {}, cnt: Record<string, number> = {};
   groups.forEach(g => { const d = String(g.date).slice(0, 10); by[d] = (by[d] || 0) + g.total; if (g.total > 0) cnt[d] = (cnt[d] || 0) + 1; });     // a refund (negative) comes off the day, it isn't a purchase
   for (const d of Object.keys(by)) if (by[d] <= 0) delete by[d];
-  const dim = new Date(cur.y!, cur.m! + 1, 0).getDate(), lead = leadDays(new Date(cur.y!, cur.m!, 1)), t = todayIso();
+  const dim = daysBetween(cur.start, cur.end) + 1, lead = leadDays(parseIso(cur.start)), t = todayIso();      // the month's own days: it can start on any day
   const max = Math.max(1, ...Object.values(by)), days = Object.keys(by).length;
   let cells: Html | string = '';
   for (let i = 0; i < lead; i++) cells = html`${cells}<span class="hm-cell pad"></span>`;
-  for (let d = 1; d <= dim; d++) {
-    const iso = cur.start.slice(0, 8) + pad(d), v = by[iso] || 0, fut = iso > t;
+  for (let i = 0; i < dim; i++) {
+    const iso = addDays(cur.start, i), d = +iso.slice(8, 10), v = by[iso] || 0, fut = iso > t;
     const pct = v ? Math.round(18 + 82 * Math.sqrt(v / max)) : 0;
-    cells = html`${cells}<button type="button" class="hm-cell${fut ? ' fut' : ''}${iso === t ? ' today' : ''}"${v ? html` style="--p:${pct}%"` : ''} data-tip="${fmtDay(iso) + (v ? ' · ' + money(v) + ' · ' + cnt[iso] + ' purchase' + (cnt[iso] === 1 ? '' : 's') : fut ? '' : ' · nothing spent')}"${v ? html` data-go="${txHref({ type: 'withdrawal' }, { start: iso, end: iso })}"` : ' disabled'}><span>${d}</span></button>`;
+    const priv = !!LS.get('privacy', false);
+    cells = html`${cells}<button type="button" class="hm-cell${fut ? ' fut' : ''}${iso === t ? ' today' : ''}"${v ? html` style="--p:${pct}%"` : ''} data-tip="${fmtDay(iso) + (v ? ' · ' + (priv ? 'hidden' : money(v)) + ' · ' + cnt[iso] + ' purchase' + (cnt[iso] === 1 ? '' : 's') : fut ? '' : ' · nothing spent')}"${v ? html` data-go="${txHref({ type: 'withdrawal' }, { start: iso, end: iso })}"` : ' disabled'}><span>${d}</span></button>`;
   }
   // Every month gets six week rows, so the calendar (and the card) is the same height whichever month it shows
   for (let i = lead + dim; i < 42; i++) cells = html`${cells}<span class="hm-cell pad"></span>`;
   const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0];
-  const passed = cur.start.slice(0, 7) === t.slice(0, 7) ? +t.slice(8, 10) : dim, free = Math.max(0, passed - days);
-  return html`<section class="panel"><h2>Daily spending</h2><p class="lead">Darker days cost more · tap one to see it</p><div class="hm"><div class="hm-dow">${htmlList(weekOrder(['S', 'M', 'T', 'W', 'T', 'F', 'S']).map(x => html`<span>${x}</span>`))}</div><div class="hm-grid">${cells}</div></div><div class="hm-foot"><span>${top ? html`Biggest day: <strong class="num">${money0(top[1])}</strong> on ${fmtDay(top[0])}` : 'No spending yet'}</span><span>${free} no-spend day${free === 1 ? '' : 's'}</span></div></section>`;
+  const passed = t >= cur.start && t <= cur.end ? daysBetween(cur.start, t) + 1 : t < cur.start ? 0 : dim, free = Math.max(0, passed - days);
+  return html`<section class="panel">${panelHead('Daily spending', 'Stronger colour means more spent · tap a day to see it')}<div class="hm"><div class="hm-dow">${htmlList(weekOrder(['S', 'M', 'T', 'W', 'T', 'F', 'S']).map(x => html`<span>${x}</span>`))}</div><div class="hm-grid">${cells}</div></div><div class="hm-foot"><span>${top ? html`Biggest day: <strong class="num">${money0(top[1])}</strong> on ${fmtDay(top[0])}` : 'No spending yet'}</span><span>${free} no-spend day${free === 1 ? '' : 's'}</span></div></section>`;
 }
 
 /* ---------- Money flow (income → spending categories + kept) ---------- */
@@ -317,7 +369,7 @@ function sankeyPanel(sources: ApiData[], income: number, cats: { name: string, a
   if (spend > inc) left.push({ name: 'From savings', v: spend - inc, kind: 'save' });
   if (inc > spend) right.push({ name: 'Kept', v: inc - spend, kind: 'kept' });
   const d: Flow = { left, right, inc, spend };
-  return html`<section class="panel chart sankey" data-sk="${JSON.stringify(d)}"><h2>Money flow</h2><p class="lead">Where ${cur.all ? 'all your' : cur.label + '’s'} income went · ${matchMedia?.('(hover: none)').matches ? 'tap a band to see its transactions' : 'hover a band for details'}</p><div class="sk-box">${skFirst(d)}</div>${skTable(d)}</section>`;
+  return html`<section class="panel chart sankey" data-sk="${JSON.stringify(d)}">${panelHead('Money flow', html`Where ${cur.all ? 'all your' : cur.label + '’s'} income went · ${matchMedia?.('(hover: none)').matches ? 'tap a band to see its transactions' : 'hover a band for details'}`)}<div class="sk-box">${skFirst(d)}</div>${skTable(d)}</section>`;
 }
 // The same figures as a table, for keyboard and screen-reader users (and anyone who prefers numbers): a native <details>
 function skTable(d: Flow) {

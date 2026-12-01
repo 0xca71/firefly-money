@@ -1,10 +1,12 @@
 import { type Html, html, htmlList } from '../core/html';
+import { median } from './predict';
 import { getAll } from '../core/api';
-import { money0, monthRange, nowMonth, todayIso, txHref, type Range } from '../core/base';
+import { money0, monthRange, nowMonth, parseIso, type Range, shortMoney, todayIso, txHref, weekdayOf } from '../core/base';
 import { normGroup } from '../core/feed';
-import { addDays, daysBetween } from '../core/helpers';
+import { addDays, daysBetween, sum } from '../core/helpers';
 import { barChart, changeBars, smoothPath } from './charts';
 import { isRefundTag } from './refunds';
+import { panelHead } from '../core/ui';
 
 /* ================= Trend insights (Reports) =================
    Three slow-moving questions, answered from the last 12 full months of transactions, whatever dates the report shows:
@@ -17,8 +19,6 @@ export type CreepRow = { m: TMonth, income: number, fixed: number, flex: number 
 export type Tone = 'good' | 'warn' | 'none';
 
 const day = (d: string) => d.slice(0, 10);
-const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b), k = s.length >> 1; return s.length ? (s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2) : 0; };
-const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const inMonth = (m: { start: string, end: string }, d: string) => d >= m.start && d <= m.end;
 const pct = (v: number) => Math.round(Math.abs(v) * 100);
 export const plural = (n: number, w: string) => n + ' ' + w + (n === 1 ? '' : 's');
@@ -122,7 +122,7 @@ export type Rhythm = {
 };
 export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], WEEKDAYS_LONG = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
 export const PARTS = ['Days 1–7', 'Days 8–14', 'Days 15–21', 'Day 22 on'], PARTS_LONG = ['the first week of the month', 'the second week of the month', 'the third week of the month', 'the last week of the month'];
-const dow = (d: string) => (new Date(d + 'T12:00:00').getDay() + 6) % 7;
+const dow = (d: string) => weekdayOf(parseIso(d));
 const partOf = (start: string, d: string) => Math.min(3, Math.floor(daysBetween(start, d) / 7));
 // Everyday spending only (bills and rent land on set days), and without one-off big purchases (over 4x a typical large purchase)
 export function rhythm(txs: TTx[], months: TMonth[], fixed = fixedPayees(txs, months)): Rhythm {
@@ -144,16 +144,15 @@ export function rhythm(txs: TTx[], months: TMonth[], fixed = fixedPayees(txs, mo
 }
 
 /* ---------- Drawing ---------- */
-const short$ = (v: number) => v >= 1e6 ? '$' + +(v / 1e6).toFixed(1) + 'm' : v >= 1e3 ? '$' + +(v / 1e3).toFixed(1) + 'k' : '$' + Math.round(v);
 const niceMax = (v: number) => { const p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; };
 export const CREEP_COLORS = ['var(--income)', 'var(--muted)', 'var(--spend)'];
 // Income, fixed and everyday spending by month as three lines (the same drawing and text rules as the other line charts)
 export function creepChart(rows: CreepRow[], label: string) {
   const W = innerWidth < 600 ? 360 : 640, H = innerWidth < 600 ? 220 : 280, pl = 46, pr = 8, pt = 10, pb = 26, n = rows.length, base = H - pb;
-  const max = niceMax(Math.max(1, ...rows.flatMap(r => [r.income, r.fixed, r.flex])) / 4) * 4;
+  const max = niceMax(Math.max(100, ...rows.flatMap(r => [r.income, r.fixed, r.flex])) / 4) * 4;
   const x = (i: number) => pl + (W - pl - pr) * (n < 2 ? .5 : i / (n - 1)), y = (v: number) => pt + (base - pt) * (1 - v / max);
   const line = (pick: (r: CreepRow) => number, c: string, w: number) => html`<path class="draw" pathLength="1" d="${smoothPath(rows.map((r, i) => [x(i), y(pick(r))]))}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
-  const grid = htmlList([0, 1, 2, 3, 4].map(k => { const v = max * k / 4, yy = y(v).toFixed(1); return html`<line x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text x="${pl - 8}" y="${(+yy + 4).toFixed(1)}" text-anchor="end">${short$(v)}</text>`; }));
+  const grid = htmlList([0, 1, 2, 3, 4].map(k => { const v = max * k / 4, yy = y(v).toFixed(1); return html`<line x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text x="${pl - 8}" y="${(+yy + 4).toFixed(1)}" text-anchor="end">${shortMoney(v)}</text>`; }));
   const every = Math.max(1, Math.ceil(n / (W < 500 ? 4 : 6))), ticks = htmlList(rows.map((r, i) => (i % every || x(n - 1) - x(i) < 50) && i !== n - 1 ? '' : html`<text x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${r.m.short}</text>`));
   const step = (W - pl - pr) / Math.max(1, n - 1);
   const hits = htmlList(rows.map((r, i) => { const a = Math.max(pl, x(i) - step / 2), b = Math.min(W - pr, x(i) + step / 2);
@@ -168,17 +167,17 @@ const gcls = (v: number | null, upBad: boolean) => v == null || Math.abs(v) < .0
 export function creepCard(c: Creep, rows: CreepRow[]): Html {
   const stat = (l: string, v: Html | string, cls = '') => html`<div><dt>${l}</dt><dd class="num ${cls}">${v}</dd></div>`;
   const stats = c.enough ? html`<dl class="tr-stats">${stat('Income', signed(c.growth.income), gcls(c.growth.income, false))}${stat('Fixed bills', signed(c.growth.fixed), gcls(c.growth.fixed, true))}${stat('Everyday spending', signed(c.growth.flex), gcls(c.growth.flex, true))}${c.shareNow != null && c.shareThen != null ? stat('Everyday share of income', Math.round(c.shareNow * 100) + '% (was ' + Math.round(c.shareThen * 100) + '%)', c.shareNow > c.shareThen + .02 ? 'up' : '') : ''}</dl>` : '';
-  return html`<section class="panel chart tr-card"><h2>Lifestyle creep</h2><p class="lead">Income, fixed bills and everyday spending, month by month</p>${verdict(c.head, c.tone, c.text)}${c.enough ? creepChart(rows, 'Income, fixed bills and everyday spending over the last 12 months') : ''}${stats}</section>`;
+  return html`<section class="panel chart tr-card">${panelHead('Lifestyle creep', 'Income, fixed bills and everyday spending, month by month')}${verdict(c.head, c.tone, c.text)}${c.enough ? creepChart(rows, 'Income, fixed bills and everyday spending over the last 12 months') : ''}${stats}</section>`;
 }
 export function yoyCard(y: Yoy): Html {
   const chg = y.enough ? changeBars(y.rows.map(r => ({ ...r })), 6) : '';
-  return html`<section class="panel tr-card"><h2>Year over year</h2><p class="lead">${y.title}</p>${verdict(y.head, y.tone, y.text)}${y.enough ? html`<div class="tr-vs"><span class="num">${money0(y.now)}</span><span class="sub-s">vs. ${money0(y.prev)} a year ago</span></div>` : ''}${chg ? html`<h3 class="tr-h">Biggest changes by category</h3>${chg}` : ''}</section>`;
+  return html`<section class="panel tr-card">${panelHead('Year over year', y.title)}${verdict(y.head, y.tone, y.text)}${y.enough ? html`<div class="tr-vs"><span class="num">${money0(y.now)}</span><span class="sub-s">vs. ${money0(y.prev)} a year ago</span></div>` : ''}${chg ? html`<h3 class="tr-h">Biggest changes by category</h3>${chg}` : ''}</section>`;
 }
 const pctFmt = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + '%';
 export function rhythmCards(r: Rhythm): Html {
-  if (!r.enough) return html`<section class="panel tr-card"><h2>When you spend</h2><p class="lead">Weekdays and parts of the month</p>${verdict('Needs more history', 'none', 'This needs a few months of everyday purchases.')}</section>`;
+  if (!r.enough) return html`<section class="panel tr-card">${panelHead('When you spend', 'Weekdays and parts of the month')}${verdict('Needs more history', 'none', 'This needs a few months of everyday purchases.')}</section>`;
   const bars = (vals: number[], names: string[], label: string) => barChart(vals.map((v, i) => ({ label: names[i], v: Math.round(v * 100) })), pctFmt, label, { w: 320, h: 180 });
-  return html`<section class="panel chart tr-card"><h2>Spending by weekday</h2><p class="lead">Against a typical day (about ${money0(r.typical)}), everyday spending only</p>${verdict(r.weekHead, r.weekdays.every(v => v < .15) ? 'good' : 'warn', r.weekText)}${bars(r.weekdays, WEEKDAYS, 'Everyday spending on each weekday against a typical day')}</section><section class="panel chart tr-card"><h2>Spending through the month</h2><p class="lead">Against a typical day, everyday spending only</p>${verdict(r.partHead, r.parts.every(v => v < .1) ? 'good' : 'warn', r.partText)}${bars(r.parts, PARTS, 'Everyday spending in each part of the month against a typical day')}</section>`;
+  return html`<section class="panel chart tr-card">${panelHead('Spending by weekday', html`Against a typical day (about ${money0(r.typical)}), everyday spending only`)}${verdict(r.weekHead, r.weekdays.every(v => v < .15) ? 'good' : 'warn', r.weekText)}${bars(r.weekdays, WEEKDAYS, 'Everyday spending on each weekday against a typical day')}</section><section class="panel chart tr-card">${panelHead('Spending through the month', 'Against a typical day, everyday spending only')}${verdict(r.partHead, r.parts.every(v => v < .1) ? 'good' : 'warn', r.partText)}${bars(r.parts, PARTS, 'Everyday spending in each part of the month against a typical day')}</section>`;
 }
 
 // The last 12 full months of transactions, and the month to compare a year back. A failed request throws: the caller shows no trends.

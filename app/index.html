@@ -38,27 +38,28 @@
 </div>
 
 <div id="app" class="app" hidden>
+  <a href="#view" class="skip">Skip to content</a>
   <aside class="side">
-    <div class="brand"><span>Money</span><button type="button" class="side-tg" data-onclick="App.toggleSide()" title="Collapse the sidebar ([)" aria-label="Collapse the sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15M15.5 10l-2 2 2 2"/></svg></button></div>
+    <div class="brand"><span>Money</span><button type="button" class="side-tg" data-onclick="App.toggleSide()" title="Collapse the sidebar ([)" aria-label="Collapse the sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path class="p1" d="M9.5 4.5v15"/><path class="p2" d="M15.5 10l-2 2 2 2"/></svg></button></div>
     <span class="ff-slot"></span>
-    <button type="button" class="side-search" data-onclick="App.openPalette()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>Search</span><kbd>⌘K</kbd></button>
-    <nav class="nav" id="nav"></nav>
+    <button type="button" class="side-search" data-onclick="App.openPalette()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle class="p1" cx="11" cy="11" r="7"/><path class="p2" d="M20 20l-4-4"/></svg><span>Search</span><kbd>⌘K</kbd></button>
+    <nav class="nav" id="nav" aria-label="Pages"></nav>
     <div class="spacer"></div>
     <div class="foot">
-      <nav class="nav" id="navFoot"></nav>
-      <div class="toggles"><button type="button" data-tg="privacy" data-onclick="App.togglePrivacy()"></button></div>
-      <a id="ffLink" href="${FIREFLY_URL}" target="_blank" rel="noopener">Open Firefly III ↗</a>
-      <button type="button" data-onclick="App.signOut()">Sign out</button>
+      <nav class="nav" id="navFoot" aria-label="More"></nav>
+      <div class="toggles"><button type="button" data-tg="privacy" data-onclick="App.togglePrivacy()"></button>
+        <a id="ffLink" data-ic="external" href="${FIREFLY_URL}" target="_blank" rel="noopener" title="Open Firefly III (new tab)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><g class="ic-a"><path d="M15 3h6v6M10 14L21 3"/></g></svg><span>Open Firefly III</span></a>
+        <button type="button" data-ic="signout" data-onclick="App.signOut()" title="Sign out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><g class="ic-a"><path d="M16 17l5-5-5-5M21 12H9"/></g></svg><span>Sign out</span></button></div>
     </div>
   </aside>
-  <main id="view"></main>
+  <main id="view" tabindex="-1"></main>
 </div>
 
 <button id="fab" class="fab" type="button" data-onclick="App.quickAdd()" aria-label="Add transaction (N)" title="Add transaction (N)" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-<nav id="tabbar" class="tabbar" hidden></nav>
+<nav id="tabbar" class="tabbar" aria-label="Main" hidden></nav>
 <button id="searchBtn" class="search-btn" type="button" data-onclick="App.openPalette()" aria-label="Search everything" title="Search everything (⌘K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
 <div id="palette" class="palette" hidden data-onclick="App.palBackdrop(event,this)">
-  <div class="palette-box" role="dialog" aria-label="Search everything"><div class="pal-top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="palQ" type="search" enterkeyhint="go" placeholder="Search transactions, accounts, budgets, settings…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-controls="palList"
+  <div class="palette-box" role="dialog" aria-modal="true" aria-label="Search everything"><div class="pal-top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="palQ" type="search" enterkeyhint="go" placeholder="Search transactions, accounts, budgets, settings…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-label="Search everything" aria-controls="palList"
     data-oninput="App.palFilter()" data-onkeydown="App.palKey(event)"><button type="button" class="link pal-cancel" data-onclick="App.closePalette()">Cancel</button></div><div id="palList" class="pal-list" role="listbox"></div>
     <div class="pal-foot"><span>↑↓ to move</span><span>Enter to open</span><span>Esc to close</span></div></div>
 </div>
@@ -67,7 +68,7 @@
 <div id="pickpop" class="pickpop" hidden></div>
 <div id="ptr" class="ptr" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></div>
 <div id="tip" class="tip" hidden></div>
-<div id="scrim" class="scrim" data-onclick="App.closeDrawer()"></div>
+<div id="scrim" class="scrim" data-onclick="App.closeDrawerAsk()"></div>
 <aside id="drawer" class="drawer" role="dialog" aria-modal="true" aria-label="Details" aria-hidden="true" inert></aside>
 <dialog id="confirm"></dialog>
 <dialog id="whatsNew" class="whatsnew"></dialog>

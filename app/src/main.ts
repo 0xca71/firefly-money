@@ -1,6 +1,7 @@
 /* The app's entry point. esbuild bundles it, and everything it imports, into assets/js/app.js.
    Modules run in the order they're listed here. A module only imports from modules above it, so that
    order holds; code that needs something further down calls it through App (e.g. App.selChanged()). */
+import './core/spanish';
 import './core/pagescroll';
 import './core/events';
 import { S, el } from './core/base';
@@ -14,7 +15,10 @@ import './core/dom';
 import './core/auth';
 import { parseHash, refreshAll } from './core/router';
 import './features/refunds';
+import './features/a11y';
+import './features/fxnote';
 import './features/started';
+import './features/habits';
 import './features/txform';
 import './features/bulk';
 import './features/attachments';
@@ -47,6 +51,7 @@ import './pages/recurring';
 import './pages/reports';
 import './pages/recap';
 import './pages/year';
+import './pages/scorecard';
 import './pages/timeline';
 import './pages/map';
 import './pages/places';
@@ -54,6 +59,7 @@ import './pages/settings';
 import './pages/cleanup';
 import './features/palette';
 import './features/polish';
+import './features/mostused';
 import './features/refine';
 import './features/dock';
 import './features/datepicker';

@@ -1,7 +1,7 @@
 import { type Html, html, htmlList, raw } from '../core/html';
 import { type Snap, morph, morphOk, snapshot } from '../core/morph';
 import { api, getAll } from '../core/api';
-import { absDiff, App, arr, el, fmtD, fmtDate, fmtDay, money, money0, monthOf, monthRange, PAGE_SIZE, period, type Period, S, sumDiff, todayIso, viewPeriod } from '../core/base';
+import { absDiff, App, arr, el, fmtD, fmtDate, fmtDay, money, money0, monthOf, monthRange, PAGE_SIZE, parseIso, period, type Period, S, sumDiff, todayIso, viewPeriod } from '../core/base';
 import { head, icon, monthNav, toast } from '../core/dom';
 import { catColor, normGroup, rankCats, txRows } from '../core/feed';
 import { addDays, daysBetween } from '../core/helpers';
@@ -19,11 +19,12 @@ VIEWS.transactions = async (r, paint) => {
   const range = !r.at && /^\d{4}-\d\d-\d\d$/.test(q.start || '') && /^\d{4}-\d\d-\d\d$/.test(q.end || '') ? { start: q.start, end: q.end } : null;
   const cur = range ? rangePeriod(range.start, range.end) : viewPeriod(r);
   let endpoint = '/transactions', scope = '';
+  const id = (v: string) => /^\d+$/.test(v) ? v : '0';      // from the address bar: digits only, so it can't change the API path
   const find = (list: { id: string, name: string }[], id: string) => (list.find(x => x.id === id) || {}).name || '#' + id;
-  if (q.budget) { endpoint = '/budgets/' + q.budget + '/transactions'; scope = 'Budget: ' + find(L.budgets, q.budget); }
-  else if (q.category) { endpoint = '/categories/' + q.category + '/transactions'; scope = 'Category: ' + find(L.categories, q.category); }
-  else if (q.tag) { endpoint = '/tags/' + q.tag + '/transactions'; scope = 'Tag: ' + find(L.tags, q.tag); }
-  else if (q.bill) { endpoint = '/bills/' + q.bill + '/transactions'; scope = 'Bill: ' + find(L.bills, q.bill); }
+  if (q.budget) { endpoint = '/budgets/' + id(q.budget) + '/transactions'; scope = 'Budget: ' + find(L.budgets, q.budget); }
+  else if (q.category) { endpoint = '/categories/' + id(q.category) + '/transactions'; scope = 'Category: ' + find(L.categories, q.category); }
+  else if (q.tag) { endpoint = '/tags/' + encodeURIComponent(q.tag) + '/transactions'; scope = 'Tag: ' + find(L.tags, q.tag); }
+  else if (q.bill) { endpoint = '/bills/' + id(q.bill) + '/transactions'; scope = 'Bill: ' + find(L.bills, q.bill); }
   const query = search + (type !== 'all' ? ' transaction_type:' + type : '');
   const load = (pg: number) => search ? api('/search/transactions', { params: { query, search: query, page: pg, limit: PAGE_SIZE } })
     : api(endpoint, { params: { start: cur.start, end: cur.end, type, page: pg, limit: PAGE_SIZE } });
@@ -48,7 +49,7 @@ VIEWS.transactions = async (r, paint) => {
 };
 // A period for some dates: named after its month when it is exactly one, else by its first and last day
 function rangePeriod(start: string, end: string): Period {
-  const [y, m] = monthOf(new Date(start + 'T12:00:00')), mo = monthRange(y, m);
+  const [y, m] = monthOf(parseIso(start)), mo = monthRange(y, m);
   if (mo.start === start && mo.end === end) return mo;
   const label = start === end ? fmtDate(start) : start.slice(0, 4) === end.slice(0, 4) ? fmtDay(start) + ' – ' + fmtDate(end) : fmtDate(start) + ' – ' + fmtDate(end);
   return { start, end, label, short: label };

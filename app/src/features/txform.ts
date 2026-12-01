@@ -1,11 +1,11 @@
 import { type Html, html, htmlList } from '../core/html';
 import { AuthError, api, type ApiError } from '../core/api';
 import { showLogin } from '../core/auth';
-import { type ApiData, App, S, arr, el, fmtDate, fmtDay, isoDate, money, num, sameName, todayIso, type AppApi, type Field } from '../core/base';
+import { type ApiData, App, S, arr, el, fmtDate, fmtDay, isoDate, money, moneyIn, approx, num, sameName, todayIso, type AppApi, type Field } from '../core/base';
 import { LS } from '../core/helpers';
 import { BUZZ_SAVE, buzz } from '../core/haptics';
-import { closeDrawer, confirmBox, formError, heroParts, icon, openDrawer, opt, toast, vt, vtName } from '../core/dom';
-import { type Group, amtInner, avatarHtml, normGroup, payeeOf, signed } from '../core/feed';
+import { closeDrawer, confirmBox, drawerDirty, formError, heroParts, icon, openDrawer, opt, toast, vt, vtName } from '../core/dom';
+import { type Group, amtInner, avatarHtml, normGroup, payeeOf, signed, signedNative } from '../core/feed';
 import { hoursText, lensOn } from '../core/worklens';
 import { type Account, invalidate, isAsset, isCard, isLiab, lists } from '../core/lists';
 import { REFUND_TAG, isRefundTag, refundLinkType } from './refunds';
@@ -14,14 +14,14 @@ import { route } from '../core/router';
 /* ================= Transaction form ================= */
 // The transaction form's state (S.form while it's open). Fields hold what the inputs hold, as text.
 export type SplitForm = { jid: string, description: string, amount: string, counter: string, category: string, budget: string, bill: string,
-  tags: string, notes: string, fa: string, fc: string, orig: Partial<Record<string, string>> };
-export type TxForm = { id: string, type: string, date: string, title: string, main: string, src: string, dst: string, rules: boolean, splits: SplitForm[],
+  tags: string, notes: string, location: string, fa: string, fc: string, orig: Partial<Record<string, string>> };
+export type TxForm = { id: string, type: string, date: string, fullDate?: string, title: string, main: string, src: string, dst: string, rules: boolean, splits: SplitForm[],
   nlBase?: ApiData, nl?: string, nlChips?: Html | '',   // quick add: what was typed and the chips it was read as
   refundOf?: { jid: string, label: string },              // a refund made from this purchase: linked to it when saved
   draft?: string,
   catPre?: string,                                        // a category filled in from the last transaction: a payee's own category replaces it
   maybeSaved?: boolean };                              // a save got no answer: check for a copy in Firefly before saving again                                    // the draft this form was opened from (see drafts below)
-export function blankSplit(): SplitForm { return { jid: '', description: '', amount: '', counter: '', category: '', budget: '', bill: '', tags: '', notes: '', fa: '', fc: '', orig: {} }; }
+export function blankSplit(): SplitForm { return { jid: '', description: '', amount: '', counter: '', category: '', budget: '', bill: '', tags: '', notes: '', location: '', fa: '', fc: '', orig: {} }; }
 /* ---------- Last used: a new transaction starts from the account and category you used last (this device) ---------- */
 export type LastTx = { acc?: Record<string, string>, src?: string, dst?: string, cat?: Record<string, string> };
 export function lastUsed(): LastTx { const v = LS.get('lastTx', {}) as LastTx; return v && typeof v === 'object' ? v : {}; }
@@ -38,7 +38,9 @@ export function prefillLast(f: TxForm, last: LastTx, ownIds: Set<string>, preset
   if (!preset.account && last.acc && last.acc[t] && ownIds.has(last.acc[t])) f.main = f.src = last.acc[t];
   if (!preset.category && !preset.description && last.cat && last.cat[t]) f.splits[0].category = f.catPre = last.cat[t];
 }
-export function newTx(preset: { type?: string, date?: string, account?: string, description?: string, amount?: string, counter?: string, category?: string, budget?: string, bill?: string } = {}) {
+export function newTx(preset: { type?: string, date?: string, account?: string, description?: string, amount?: string, counter?: string, category?: string, budget?: string, bill?: string, dest?: string,
+  // A payment into an account in another currency: what it gets in its own currency (fa in fc), with amount the main-currency figure
+  fa?: string, fc?: string } = {}) {
   const L = S.lists!; S.drawerHero = null;
   const firstAsset = (L.own.find(a => isAsset(a) && !isCard(a)) || L.own[0] || {}).id || '';
   S.form = { id: '', type: preset.type || 'withdrawal', date: preset.date || todayIso(), title: '', main: preset.account || firstAsset, src: preset.account || firstAsset, dst: '', rules: true, splits: [blankSplit()] };
@@ -46,29 +48,43 @@ export function newTx(preset: { type?: string, date?: string, account?: string, 
   if (preset.description) S.form.splits[0].description = preset.description;
   if (preset.amount) S.form.splits[0].amount = preset.amount;
   for (const k of ['counter', 'category', 'budget', 'bill'] as const) if (preset[k]) S.form.splits[0][k] = preset[k]!;
+  if (preset.dest) S.form.dst = preset.dest;
+  if (preset.fa && preset.fc) {
+    // Firefly keeps a transfer in the paying account's currency. Paid from an account in the same currency, the
+    // amount is simply that figure; from any other, the amount is the paying side and this is the foreign amount.
+    const src = L.byId[S.form.src];
+    if (src && src.currency === preset.fc) S.form.splits[0].amount = preset.fa;
+    else { S.form.splits[0].fa = preset.fa; S.form.splits[0].fc = preset.fc; }
+  }
   renderTxForm();
 }
 const EDITABLE = ['withdrawal', 'deposit', 'transfer'];
+let saving = false;      // guards against a double-tap or double-click firing two saves of the same form
 // The edit form for a saved transaction
 function formOf(g: Group): TxForm {
   const f = g.splits[0];
   return {
-    id: g.id, type: g.type, date: String(g.date).slice(0, 10), title: g.title, rules: false,
+    id: g.id, type: g.type, date: String(g.date).slice(0, 10), fullDate: String(g.date), title: g.title, rules: false,
     main: g.type === 'deposit' ? f.destination_id : f.source_id, src: f.source_id, dst: f.destination_id,
     splits: g.splits.map(s => {
-      const x: SplitForm = { jid: s.jid, description: s.description, amount: String(s.amount), counter: g.type === 'deposit' ? s.source_name : s.destination_name,
-        category: s.category, budget: s.budget_id, bill: s.bill_id, tags: s.tags.join(', '), notes: s.notes, fa: s.fa, fc: s.fc, orig: {} };
+      const x: SplitForm = { jid: s.jid, description: s.description, amount: String(s.native), counter: g.type === 'deposit' ? s.source_name : s.destination_name,
+        category: s.category, budget: s.budget_id, bill: s.bill_id, tags: s.tags.join(', '), notes: s.notes, location: s.lat != null && s.lng != null ? s.lat + ', ' + s.lng : '', fa: s.fa, fc: s.fc, orig: {} };
       const { orig, ...fields } = x; x.orig = fields;
       return x;
     }),
   };
+}
+// A foreign-currency transaction's amount at the top of the drawer: its own currency, then the main-currency figure
+function heroNative(g: Group, accountId: string | undefined, v: number) {
+  const xfer = !accountId && g.type === 'transfer', nv = xfer ? g.nativeTotal || 0 : signedNative(g, accountId);
+  return (!xfer && nv > 0 ? '+' : '') + moneyIn(nv, g.cur!) + (g.unconv ? ' · not converted' : ' · ' + approx(Math.abs(xfer ? g.total : v)));
 }
 export async function editTx(id: string) {
   const meta = S.txMeta && S.txMeta[id], row = document.querySelector<HTMLElement>('#view tr[data-gid="' + id + '"]');
   if (meta) {
     const g = meta.g, v = signed(g, meta.accountId);
     S.drawerHero = { id, av: avatarHtml(g, 'lg'), name: payeeOf(g).name, date: g.date, kicker: 'Transaction',
-      amount: !meta.accountId && g.type === 'transfer' ? money(g.total) : (v > 0 ? '+' : '') + money(v) + (v < 0 && lensOn() && hoursText(v) ? ' · ' + hoursText(v) + ' of work' : '') };
+      amount: g.cur ? heroNative(g, meta.accountId, v) : !meta.accountId && g.type === 'transfer' ? money(g.total) : (v > 0 ? '+' : '') + money(v) + (v < 0 && lensOn() && hoursText(v) ? ' · ' + hoursText(v) + ' of work' : '') };
   } else S.drawerHero = null;
   // The list already has the whole transaction, so the form opens filled in straight away; the copy fetched
   // from Firefly III replaces it only if it differs and you haven't started editing.
@@ -111,8 +127,10 @@ export function accountOptions(sel: string, allowEmpty?: boolean) {
   const group = (label: string, list: Account[]) => list.length ? html`<optgroup label="${label}">${htmlList(list.map(a => opt(a.id, a.name, sel)))}</optgroup>` : '';
   return html`${allowEmpty ? opt('', 'Choose…', sel) : ''}${group('Bank accounts', L.own.filter(a => isAsset(a) && !isCard(a)))}${group('Credit cards', L.own.filter(isCard))}${group('Loans & debts', L.own.filter(isLiab))}`;
 }
+let txMoreOpen = false;      // the More details fold, kept while the form redraws (not part of the form, so it isn't an unsaved change)
 export function renderTxForm() {
   const f: TxForm = S.form, L = S.lists!, multi = f.splits.length > 1;
+  if (!(el('drawer').classList.contains('open') && el('txForm'))) txMoreOpen = false;
   const typeBtn = (t: string, label: string) => html`<button type="button" class="${f.type === t ? 'on' : ''}" data-onclick="App.txType('${t}')">${label}</button>`;
   const counterList = f.type === 'withdrawal' ? [...L.expense, ...L.own.filter(isLiab)] : [...L.revenue, ...L.own.filter(isLiab)];
   let accountsHtml;
@@ -121,11 +139,15 @@ export function renderTxForm() {
   } else {
     accountsHtml = html`<label>${f.type === 'withdrawal' ? 'Paid from' : 'Deposited into'}<select id="f-main" required>${accountOptions(f.main, true)}</select></label>`;
   }
+  const dateAcct = html`<label>Date<input type="date" id="f-date" value="${f.date}" required></label>${accountsHtml}`;
   const splitHtml = htmlList(f.splits.map((s, i) =>
-    html`<div class="split" data-i="${i}">${multi ? html`<div class="split-head"><span>Split ${i + 1}</span><button type="button" class="link" data-onclick="App.removeSplit(${i})">Remove</button></div>` : ''}<label>Description<input type="text" data-k="description" value="${s.description}" required></label><div class="grid2"><label>Amount<input type="number" data-k="amount" value="${s.amount}" step="0.01" min="0.01" inputmode="decimal" required></label>${f.type !== 'transfer' ? html`<label>${f.type === 'withdrawal' ? 'Paid to' : 'Received from'}<input type="text" data-k="counter" list="dl-counter" value="${s.counter}" placeholder="Name" data-onchange="App.payeeFill(${i}, this.value)"></label>` : html`<span></span>`}</div><div class="grid2"><label>Category<input type="text" data-k="category" list="dl-cat" value="${s.category}" placeholder="None"></label>${f.type === 'withdrawal' ? html`<label>Budget<select data-k="budget">${opt('', 'None', s.budget)}${htmlList(L.budgets.filter(b => b.active || b.id === s.budget).map(b => opt(b.id, b.name, s.budget)))}</select></label>` : html`<span></span>`}</div><div class="grid2">${f.type === 'withdrawal' ? html`<label>Bill<select data-k="bill">${opt('', 'None', s.bill)}${htmlList(L.bills.map(b => opt(b.id, b.name, s.bill)))}</select></label>` : html`<span></span>`}<label>Tags<input type="text" data-k="tags" list="dl-tags" value="${s.tags}" placeholder="Comma separated"></label></div>${L.foreign.length ? html`<div class="grid2"><label>Foreign amount (optional)<input type="number" data-k="fa" step="0.01" min="0" value="${s.fa}"></label><label>Foreign currency<select data-k="fc">${opt('', 'None', s.fc)}${htmlList(L.foreign.map(c => opt(c.code, c.code + ' · ' + c.name, s.fc)))}</select></label></div>` : ''}<label>Notes<textarea data-k="notes" rows="2">${s.notes}</textarea></label></div>`));
+    html`<div class="split" data-i="${i}">${multi ? html`<div class="split-head"><span>Split ${i + 1}</span><button type="button" class="link" data-onclick="App.removeSplit(${i})">Remove</button></div>` : ''}<label>Description<input type="text" data-k="description" value="${s.description}" required></label><div class="grid2"><label>Amount<input type="number" data-k="amount" value="${s.amount}" step="0.01" min="0.01" inputmode="decimal" required></label>${f.type !== 'transfer' ? html`<label>${f.type === 'withdrawal' ? 'Paid to' : 'Received from'}<input type="text" data-k="counter" list="dl-counter" value="${s.counter}" placeholder="Name" data-onchange="App.payeeFill(${i}, this.value)"></label>` : html`<span></span>`}</div>${i === 0 && !multi ? dateAcct : ''}<div class="grid2"><label>Category<input type="text" data-k="category" list="dl-cat" value="${s.category}" placeholder="None"></label>${f.type === 'withdrawal' ? html`<label>Budget<select data-k="budget">${opt('', 'None', s.budget)}${htmlList(L.budgets.filter(b => b.active || b.id === s.budget).map(b => opt(b.id, b.name, s.budget)))}</select></label>` : html`<span></span>`}</div><details class="tx-more"${txMoreOpen || s.bill || s.tags || s.notes || s.location || s.fa ? ' open' : ''}><summary data-onclick="App.txMore(this)">More details</summary><div class="grid2">${f.type === 'withdrawal' ? html`<label>Bill<select data-k="bill">${opt('', 'None', s.bill)}${htmlList(L.bills.map(b => opt(b.id, b.name, s.bill)))}</select></label>` : html`<span></span>`}<label>Tags<input type="text" data-k="tags" list="dl-tags" value="${s.tags}" placeholder="Comma separated"></label></div><label>Location<input type="text" data-k="location" value="${s.location}" placeholder="Coordinates or Apple Maps link"></label>${L.foreign.length ? html`<div class="grid2"><label>Foreign amount (optional)<input type="number" data-k="fa" step="0.01" min="0" value="${s.fa}"></label><label>Foreign currency<select data-k="fc">${opt('', 'None', s.fc)}${htmlList(L.foreign.map(c => opt(c.code, c.code + ' · ' + c.name, s.fc)))}</select></label></div>` : ''}<label>Notes<textarea data-k="notes" rows="2">${s.notes}</textarea></label></details></div>`));
   const body =
-    html`<form id="txForm" data-haptic="saved" data-onsubmit="event.preventDefault();App.saveTx(this)">${f.refundOf ? html`<p class="sub-s refund-of">Refund of ${f.refundOf.label}. It goes back into the account you paid from, and Reports and Budgets take it off that spending.</p>` : ''}${f.id ? '' : html`<div class="nlq">${icon('spark')}<input type="text" id="nlq" value="${f.nl || ''}" placeholder="Describe it — e.g. starbucks 5.40 amex yesterday" autocomplete="off" enterkeyhint="done" data-oninput="App.nlParse(this.value)" data-onkeydown="App.nlKey(event,this)"><div id="nlChips" class="nlchips">${f.nlChips || ''}</div></div>`}<div class="seg">${typeBtn('withdrawal', 'Expense')}${typeBtn('deposit', 'Income')}${typeBtn('transfer', 'Transfer')}</div><label>Date<input type="date" id="f-date" value="${f.date}" required></label>${accountsHtml}${multi ? html`<label>Title for the whole transaction<input type="text" id="f-title" value="${f.title}" required></label>` : ''}${splitHtml}<button type="button" class="btn small" data-onclick="App.addSplit()" style="margin-bottom:18px">+ Split into another part</button><label class="check"><input type="checkbox" id="f-rules"${f.rules ? ' checked' : ''}> Run my Firefly rules on this transaction</label><datalist id="dl-counter">${htmlList(counterList.map(a => html`<option value="${a.name}">`))}</datalist><datalist id="dl-cat">${htmlList(L.categories.map(c => html`<option value="${c.name}">`))}</datalist><datalist id="dl-tags">${htmlList(L.tags.map(t => html`<option value="${t.name}">`))}</datalist><button type="submit" hidden></button></form>${f.id ? html`<div id="txExtras"><p class="sub-s">Loading attachments and links…</p></div>` : ''}`;
-  const foot = html`${f.id ? html`<button class="btn danger" type="button" data-onclick="App.deleteTx()">Delete</button><button class="btn" type="button" data-onclick="App.duplicateTx()" title="A new transaction with the same details, dated today">Duplicate</button>${f.type === 'withdrawal' ? html`<button class="btn" type="button" data-onclick="App.refundTx()" title="Money back for this purchase, into the account it was paid from">Refund</button>` : ''}` : html`<button class="btn" type="button" data-onclick="App.saveDraft()" title="Keep it on this list to finish later; nothing goes to Firefly yet">${f.draft ? 'Update draft' : 'Save as draft'}</button>`}<span class="grow"></span><button class="btn" type="button" data-onclick="App.closeDrawer()">Cancel</button><button class="btn primary" type="button" id="txSave" data-onclick="App.submit('txForm')">${f.id ? 'Save changes' : 'Add transaction'}</button>`;
+    html`<form id="txForm" data-haptic="saved" data-onsubmit="event.preventDefault();App.saveTx(this)">${f.refundOf ? html`<p class="sub-s refund-of">Refund of ${f.refundOf.label}. It goes back into the account you paid from, and Reports and Budgets take it off that spending.</p>` : ''}${f.id ? '' : html`<div class="nlq">${icon('spark')}<input type="text" id="nlq" value="${f.nl || ''}" placeholder="Describe it — e.g. starbucks 5.40 amex yesterday #Food @Work" autocomplete="off" enterkeyhint="done" data-oninput="App.nlParse(this.value)" data-onkeydown="App.nlKey(event,this)"><div id="nlChips" class="nlchips">${f.nlChips || ''}</div></div>`}<div class="seg even">${typeBtn('withdrawal', 'Expense')}${typeBtn('deposit', 'Income')}${typeBtn('transfer', 'Transfer')}</div>${multi ? dateAcct : ''}${multi ? html`<label>Title for the whole transaction<input type="text" id="f-title" value="${f.title}" required></label>` : ''}${splitHtml}<button type="button" class="btn small" data-onclick="App.addSplit()" style="margin-bottom:20px">+ Split into another part</button><label class="check"><input type="checkbox" id="f-rules"${f.rules ? ' checked' : ''}> Run my Firefly rules on this transaction</label><datalist id="dl-counter">${htmlList(counterList.map(a => html`<option value="${a.name}">`))}</datalist><datalist id="dl-cat">${htmlList(L.categories.map(c => html`<option value="${c.name}">`))}</datalist><datalist id="dl-tags">${htmlList(L.tags.map(t => html`<option value="${t.name}">`))}</datalist><button type="submit" hidden></button></form>${f.id ? html`<div id="txExtras"><p class="sub-s">Loading attachments and links…</p></div>` : ''}`;
+  // The extra actions: inline on a roomy screen, behind a "more actions" button on a phone, so the footer keeps just Cancel and Save
+  const extra = f.id ? html`<button class="btn danger" type="button" data-onclick="App.deleteTx()">Delete</button><button class="btn" type="button" data-onclick="App.duplicateTx()" title="A new transaction with the same details, dated today">Duplicate</button>${f.type === 'withdrawal' ? html`<button class="btn" type="button" data-onclick="App.refundTx()" title="Money back for this purchase, into the account it was paid from">Refund</button>` : ''}` : html`<button class="btn" type="button" data-onclick="App.saveDraft()" title="Keep it on this list to finish later; nothing goes to Firefly yet">${f.draft ? 'Update draft' : 'Save as draft'}</button>`;
+  const phone = matchMedia('(max-width: 600px)').matches;
+  const foot = html`${phone ? html`<details class="foot-more"><summary class="btn" aria-label="More actions">${icon('more')}</summary><div class="foot-menu">${extra}</div></details>` : extra}<span class="grow"></span><button class="btn" type="button" data-onclick="App.closeDrawer()">Cancel</button><button class="btn primary" type="button" id="txSave" data-onclick="App.submit('txForm')">${f.id ? 'Save changes' : 'Add transaction'}</button>`;
   const wasOpen = el('drawer').classList.contains('open') && el('txForm');
   const scroll = wasOpen ? el('drawerBody').scrollTop : 0;
   // Typing in "Describe it" redraws the form on every key. Keep that box itself, so the iPhone keyboard stays as it is:
@@ -172,10 +194,20 @@ function resolveCounter(name: string, kind: string): { id?: string, name?: strin
   const hit = pool.find(a => sameName(a.name, name));
   return hit ? { id: hit.id } : { name: name.trim() };
 }
+function parseLocation(value: string): { latitude: number, longitude: number } | null | undefined {
+  let raw = value.trim(); if (!raw) return null;
+  const link = /[?&]ll=([^&]+)/i.exec(raw);
+  if (link) { try { raw = decodeURIComponent(link[1]); } catch (e) { return undefined; } }
+  const parts = raw.split(/[\s,;]+/).filter(Boolean);
+  if (parts.length !== 2) return undefined;
+  const latitude = Number(parts[0]), longitude = Number(parts[1]);
+  return Number.isFinite(latitude) && Number.isFinite(longitude) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
+    ? { latitude, longitude } : undefined;
+}
 function buildTxPayload() {
   const f: TxForm = S.form, edit = !!f.id;
   const txs = f.splits.map(s => {
-    const o: Record<string, unknown> = { type: f.type, date: f.date, amount: String(Math.abs(num(s.amount))), description: s.description.trim() };
+    const o: Record<string, unknown> = { type: f.type, date: edit && f.fullDate && f.fullDate.slice(0, 10) === f.date ? f.fullDate : f.date, amount: String(Math.abs(num(s.amount))), description: s.description.trim() };
     if (edit && s.jid) o.transaction_journal_id = s.jid;
     const changed = (k: string) => !edit || !s.jid || String((s as unknown as Record<string, string>)[k] || '') !== String((s.orig || {})[k] || '');
     if (f.type === 'withdrawal') {
@@ -192,6 +224,11 @@ function buildTxPayload() {
     if (changed('category')) o.category_name = s.category.trim();
     if (changed('tags')) o.tags = s.tags.split(',').map(t => t.trim()).filter(Boolean);
     if (changed('notes')) o.notes = s.notes;
+    if (changed('location')) {
+      const spot = parseLocation(s.location);
+      if (spot) Object.assign(o, { ...spot, zoom_level: 16 });
+      else if (edit && s.jid) Object.assign(o, { latitude: null, longitude: null, zoom_level: null });
+    }
     if (changed('fa') || changed('fc')) {
       if (s.fa && num(s.fa) > 0 && s.fc) { o.foreign_amount = String(num(s.fa)); o.foreign_currency_code = s.fc; }
       else if (edit && s.jid) { o.foreign_amount = '0'; }
@@ -244,17 +281,32 @@ async function alreadyThere(body: ReturnType<typeof buildTxPayload>): Promise<bo
   catch (e) { if (e instanceof AuthError) throw e; return false; }      // can't tell: let the save go ahead
 }
 async function saveTx(formEl: HTMLFormElement) {
+  if (saving) return;      // a second click/tap while the first save is still in flight
+  saving = true;
+  try { await saveTxInner(formEl); } finally { saving = false; }
+}
+async function saveTxInner(formEl: HTMLFormElement) {
   collectTx();
   const f: TxForm = S.form;
   if (f.type === 'transfer') {
     if (!f.src || !f.dst) return formError('Choose both accounts for the transfer.');
     if (f.src === f.dst) return formError('A transfer needs two different accounts.');
   } else if (!f.main) return formError('Choose the account.');
+  const srcCur = f.type === 'transfer' ? S.lists?.byId[f.src]?.currency : '';
+  const dstCur = f.type === 'transfer' ? S.lists?.byId[f.dst]?.currency : '';
   for (const s of f.splits) {
+    if (f.type === 'transfer' && s.fa && num(s.fa) > 0 && !s.fc && srcCur && dstCur && srcCur !== dstCur) s.fc = dstCur;
     if (s.fa && num(s.fa) > 0 && !s.fc) return formError('Pick the currency for the foreign amount.');
+    if (s.location.trim() && !parseLocation(s.location)) return formError('Enter a location as latitude, longitude or an Apple Maps link.');
     if (!s.description.trim()) return formError('Every part needs a description.');
+    if (num(s.amount) < 0) return formError('Enter the amount without a minus sign. The type above (expense, income or transfer) sets the direction.');
     if (!(num(s.amount) > 0)) return formError('Every part needs an amount above zero.');
   }
+  // A number or date far outside what's plausible is usually a typo (an extra digit, the wrong year): ask before saving it
+  const hugeAmt = f.splits.find(s => num(s.amount) >= 1000000);
+  if (hugeAmt && !await confirmBox('That’s a big amount', money(num(hugeAmt.amount)) + ' for “' + hugeAmt.description + '” — save it anyway?', 'Save anyway')) return;
+  const yr = +f.date.slice(0, 4), thisYr = +todayIso().slice(0, 4);
+  if ((yr < thisYr - 10 || yr > thisYr + 5) && !await confirmBox('Check the date', fmtDate(f.date) + ' — save it anyway?', 'Save anyway')) return;
   // Optimistic: close right away and show the change; if Firefly refuses, reopen the form with the error.
   const body = buildTxPayload();
   if (!f.id && f.maybeSaved) {
@@ -347,14 +399,25 @@ function openDraft(id: string) {
   S.drawerHero = null; S.form = { ...d.form, draft: id }; renderTxForm();
 }
 function deleteDraft(id: string) { dropDraft(id); toast('Draft deleted'); route(); }
+// Esc or a tap on the backdrop: ask first if a transaction form has anything typed that isn't saved (Save as draft, or
+// Cancel in the footer, closes without asking — this is only for the two ways to dismiss the drawer by accident).
+async function closeDrawerAsk() {
+  if (S.form && el('txForm')) {
+    collectTx();
+    if (JSON.stringify(S.form) !== S.formBase && !await confirmBox('Discard this transaction?', 'What you’ve typed hasn’t been saved.', 'Discard')) return;
+  } else if (drawerDirty() && !await confirmBox('Discard your changes?', 'What you’ve typed hasn’t been saved.', 'Discard')) return;
+  closeDrawer();
+}
 export function draftsPanel() {
   const list = drafts().sort((a, b) => b.t - a.t);
   if (!list.length) return '';
-  return html`<section class="panel drafts"><div class="panel-head"><h2>Drafts</h2><span class="neutral">${list.length} to finish</span></div><div class="list">${htmlList(list.map(d => html`<div class="row"><button type="button" class="link name" data-onclick="App.openDraft('${d.id}')" style="text-align:left">${draftLabel(d)}<span class="sub-s" style="display:block">${d.form.date ? fmtDay(d.form.date) + ' · ' : ''}saved ${fmtDay(isoDate(new Date(d.t)))}</span></button><span style="display:flex;gap:10px;align-items:center"><span class="num">${draftTotal(d.form) ? money(draftTotal(d.form)) : ''}</span><button type="button" class="link" data-onclick="App.deleteDraft('${d.id}')" aria-label="Delete draft">Delete</button></span></div>`))}</div></section>`;
+  return html`<section class="panel drafts"><div class="panel-head"><h2>Drafts</h2><span class="neutral">${list.length} to finish</span></div><div class="list">${htmlList(list.map(d => html`<div class="row"><button type="button" class="link name" data-onclick="App.openDraft('${d.id}')" style="text-align:left">${draftLabel(d)}<span class="sub-s" style="display:block">${d.form.date ? fmtDay(d.form.date) + ' · ' : ''}saved ${fmtDay(isoDate(new Date(d.t)))}</span></button><span style="display:flex;gap:12px;align-items:center"><span class="num">${draftTotal(d.form) ? money(draftTotal(d.form)) : ''}</span><button type="button" class="link" data-onclick="App.deleteDraft('${d.id}')" aria-label="Delete draft">Delete</button></span></div>`))}</div></section>`;
 }
 
 // The methods markup handlers call (see events.ts), added to App and to its type
+function txMore(summary: HTMLElement) { txMoreOpen = !(summary.parentElement as HTMLDetailsElement).open; }   // the click comes before the fold flips
 const methods = {
+  txMore,
   duplicateTx,
   refundTx,
   saveDraft,
@@ -363,6 +426,7 @@ const methods = {
   editTx,
   saveTx,
   deleteTx,
+  closeDrawerAsk,
 };
 Object.assign(App, methods);
 type Methods = typeof methods;

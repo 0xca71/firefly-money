@@ -1,6 +1,7 @@
 import { html, htmlList } from '../core/html';
 import { fmtDay, money, money0 } from '../core/base';
 import { type SubAudit, type SubItem } from './subaudit';
+import { kpi as kpiCard, panelHead } from '../core/ui';
 
 /* The subscription audit on screen: the full list for the Bills page and a compact tile for Overview. The numbers come from subaudit.ts. */
 const plural = (n: number, w: string) => n + ' ' + w + (n === 1 ? '' : 's');
@@ -16,9 +17,9 @@ function row(i: SubItem) {
 }
 export function subAuditPanel(a: SubAudit) {
   if (!a.items.length) return '';
-  const kpi = (label: string, v: string, sub = '', cls = '') => html`<div class="kpi"><div class="eyebrow">${label}</div><div class="val num ${cls}">${v}</div>${sub ? html`<div class="sub-s">${sub}</div>` : ''}</div>`;
+  const kpi = (label: string, v: string, sub = '', cls = '') => kpiCard(label, v, sub || null, cls);
   const flags = [a.hikes ? plural(a.hikes, 'price rise') : '', a.late ? plural(a.late, 'late charge') : '', a.quiet ? plural(a.quiet, 'quiet one') : ''].filter(Boolean).join(' · ');
-  return html`<section class="panel" style="margin-top:20px"><h2>Subscription audit</h2><p class="lead">Every charge that repeats, from the past year of spending${flags ? ' · ' + flags : ''}</p><div class="kpis" style="margin-top:14px">${kpi('A month', money0(a.monthly), plural(a.items.length - a.quiet, 'active subscription'))}${kpi('A year', money0(a.yearly))}${a.quiet ? kpi('Maybe cancelled', money0(a.quietYearly), 'a year, if it has really stopped', 'neg') : ''}</div><div class="list">${htmlList(a.items.map(row))}</div></section>`;
+  return html`<section class="panel" style="margin-top:20px">${panelHead('Subscription audit', html`Every charge that repeats, from the past year of spending${flags ? ' · ' + flags : ''}`)}<div class="kpis" style="margin-top:16px">${kpi('A month', money0(a.monthly), plural(a.items.length - a.quiet, 'active subscription'))}${kpi('A year', money0(a.yearly))}${a.quiet ? kpi('Maybe cancelled', money0(a.quietYearly), 'a year, if it has really stopped', 'neg') : ''}</div><div class="list">${htmlList(a.items.map(row))}</div></section>`;
 }
 // Overview: small enough for a slim card (one number and a line of flags)
 export function subAuditTile(a: SubAudit | null) {

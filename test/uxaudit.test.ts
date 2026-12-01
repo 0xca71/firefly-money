@@ -15,7 +15,7 @@ describe('UI UX Pro Max audit fixes', () => {
     expect(css).not.toMatch(/\.bud-s, \.tag-s \{[^}]*opacity/);
   });
   it('keeps small text at 10.5px or more', () => {
-    expect(css).toContain('.av.sm { width: 26px; height: 26px; font-size: 11px; }');
+    expect(css).toContain('.av.sm { width: 26px; height: 26px; font-size: var(--fs-2xs); }');
     expect(css).not.toContain('.eyebrow { font-size: 9.5px; }');
   });
 });
@@ -23,9 +23,9 @@ describe('UI UX Pro Max audit fixes', () => {
 describe('Motion fluidity', () => {
   it('uses shared decelerating easing for page, card, drawer and press motion', () => {
     expect(css).toContain('--ease-out: cubic-bezier(.2, .8, .2, 1)');
-    expect(css).toContain('#view.enter > * { animation: fadeUp .26s var(--ease-out) both; }');
-    expect(css).toContain('transform .3s var(--ease-glide)');
-    expect(css).toMatch(/\.btn, \.round[^}]*transform \.18s var\(--ease-out\)/);
+    expect(css).toContain('#view.enter > .pg > :not(.tabs, .tabrow) { animation: fadeUp var(--dur-base) var(--ease-out) both; }');
+    expect(css).toContain('transform var(--dur-slow) var(--ease-glide)');
+    expect(css).toMatch(/\.btn, \.round[^}]*transform var\(--dur-fast\) var\(--ease-out\)/);
     expect(css).not.toMatch(/\.drawer \{[^}]*transition: transform \.2\d?s ease;/);
   });
   it('keeps the global reduced-motion kill switch', () => {
@@ -40,7 +40,7 @@ describe('Motion polish', () => {
     expect(css).not.toMatch(/\.sk \{[^}]*animation: shimmer /);
   });
   it('gives dialogs a spring only when linear() easing and motion are allowed', () => {
-    expect(css).toMatch(/@supports \(animation-timing-function: linear\(0, 1\)\) \{ @media \(prefers-reduced-motion: no-preference\) \{ dialog:not\(\.whatsnew\)\[open\] \{ animation: wn-in \.42s var\(--ease-spring\)/);
+    expect(css).toMatch(/@supports \(animation-timing-function: linear\(0, 1\)\) \{ @media \(prefers-reduced-motion: no-preference\) \{ dialog:not\(\.whatsnew\)\[open\] \{ animation: wn-in var\(--dur-base\) var\(--ease-spring\)/);
   });
   it('shares one hover duration token and gives donut segments press feedback', () => {
     expect(css).toContain('--t-hover: .14s');
@@ -78,7 +78,7 @@ describe('Pre-release audit: gateway', () => {
     const conf = readFileSync('app/default.conf.template', 'utf8');
     for (const loc of ['location ~ "^/logo/', 'location ~ "^/tile/']) {
       const at = conf.indexOf(loc);
-      expect(conf.slice(at, conf.indexOf('\n    }', at))).toContain('limit_req zone=api');
+      expect(conf.slice(at, conf.indexOf('\n    }', at))).toContain('limit_req zone=relay');
     }
   });
 });
@@ -89,5 +89,17 @@ describe('Money flow table alternative', () => {
     expect(src).toContain('${skTable(d)}</section>');
     expect(src).toContain('<details class="sk-table"><summary>Show as table</summary>');
     expect(css).toContain('.sk-table summary:focus-visible');
+  });
+});
+
+describe('calm motion for a money app', () => {
+  it('never overshoots: no cubic-bezier above 1 and no linear() spring above 1', () => {
+    for (const m of css.matchAll(/cubic-bezier\(([^)]*)\)/g)) { const v = m[1].split(',').map(Number); expect(v[1] <= 1 && v[3] <= 1, m[0]).toBe(true); }
+    for (const m of css.matchAll(/--ease-[a-z]+: linear\(([^)]*)\)/g)) for (const n of m[1].split(',').map(x => parseFloat(x))) expect(n <= 1, m[0]).toBe(true);
+  });
+  it('keeps the sheet, dialog, tab bar and toast motion fast (<= 300ms)', () => {
+    expect(css).not.toMatch(/\.drawer \{ transition-duration: \.5s/);
+    expect(css).not.toMatch(/transform \.42s cubic-bezier\(\.3, 1/);
+    expect(css).toMatch(/dialog\.whatsnew\[open\] \{ display: flex; animation: wn-in var\(--dur-base\)/);
   });
 });

@@ -1,4 +1,6 @@
 import { type ApiData, S, arr, todayIso } from './base';
+import { LS } from './helpers';
+import { tidyErrors } from '../features/billform';
 import { progPages, progReq } from './progress';
 
 /* ================= API ================= */
@@ -31,18 +33,33 @@ export type ApiOpts = {
   keepalive?: boolean,      // let the request finish even if the page is closing (a delete committed on the way out)
 };
 // Numbers for months that have ended (a balance on Sep 30, September's spending) only change when someone edits
-// old transactions. So when the app opens or refreshes, those saved answers are kept for a day instead of being
+// old transactions. So when the app opens or refreshes, those saved answers are kept for an hour instead of being
 // fetched again: a change made here still marks them out of date (S.dirtyAt), pull to refresh fetches them again
 // (S.settledAfter), and Settings → Recalculate everything throws them away.
-const SETTLED_FOR = 864e5;
+const SETTLED_FOR = 36e5;
 function settled(u: URL) {
   const q = u.searchParams, end = q.get('end') || q.get('date');
   return !!end && /^\d{4}-\d{2}-\d{2}$/.test(end) && end < todayIso().slice(0, 8) + '01' && !q.has('query');
+}
+// Settings → "Leave out closed accounts": transactions to or from an inactive account stay out of lists and totals.
+// lists() fills the two sets; a closed account's own page still shows everything it has.
+export const HIDE = { active: [] as string[], inactive: new Set<string>() };
+export const hideClosed = () => !!LS.get('hideInactive', false) && HIDE.inactive.size > 0;
+// Insight totals take the accounts to count, so ask for the open ones only; lists drop the groups that touch a closed one.
+export function hideParams(path: string, u: URL) {
+  if (!hideClosed() || !path.startsWith('/insight/') || u.searchParams.has('accounts[]')) return;
+  HIDE.active.forEach(id => u.searchParams.append('accounts[]', id));
+}
+export function hideGroups(path: string, res: ApiData): ApiData {
+  if (!hideClosed() || !/^\/(transactions|search\/transactions|(budgets|categories|tags|bills)\/[^/]+\/transactions)$/.test(path) || !res || !Array.isArray(res.data)) return res;
+  const closed = (t: ApiData) => HIDE.inactive.has(String(t.source_id)) || HIDE.inactive.has(String(t.destination_id));
+  return { ...res, data: res.data.filter((g: ApiData) => !((g.attributes && g.attributes.transactions) || []).some(closed)) };
 }
 export async function api(path: string, opt: ApiOpts = {}): Promise<ApiData> {
   const u = new URL('/api/v1' + path, location.origin);
   for (const [k, v] of Object.entries(opt.params || {})) if (v !== undefined && v !== null && v !== '') u.searchParams.set(k, String(v));
   const method = opt.method || 'GET';
+  if (method === 'GET') hideParams(path, u);
   if (method === 'GET' && !opt.as && !opt.fresh) {
     const key = u.toString(), hit = CACHE.get(key);
     if (hit && (hit.t >= S.freshAfter || (hit.t >= (S.settledAfter || 0) && Date.now() - hit.t < SETTLED_FOR && settled(u)))) {
@@ -50,7 +67,7 @@ export async function api(path: string, opt: ApiOpts = {}): Promise<ApiData> {
       if (S.swr && !S.swrOff) { S.staleTok = S.tok; return hit.v; }      // out of date: show it now, update after
     }
     if (INFLIGHT.has(key)) return INFLIGHT.get(key);
-    const pr = apiRaw(u, opt).then(v => { const e = { t: Date.now(), v }; CACHE.set(key, e); return v; }).finally(() => INFLIGHT.delete(key));
+    const pr = apiRaw(u, opt).then(v => hideGroups(path, v)).then(v => { const e = { t: Date.now(), v }; CACHE.set(key, e); return v; }).finally(() => INFLIGHT.delete(key));
     INFLIGHT.set(key, pr);
     return pr;
   }
@@ -94,9 +111,13 @@ export const ffSuspect = () => dispatchEvent(new Event('money-ff-suspect'));
 export function ffSeenResponse(r: Response, ping = false) {
   const date = r.headers.get('Date'), age = date ? Date.now() - Date.parse(date) : NaN;
   const failed = (r.status === 503 && !date) || (r.status >= 502 && r.status <= 504);
+  // A reverse proxy or captive portal in front of Firefly can answer 200 with its own HTML (a sign-in page) for
+  // any path: that isn't Firefly answering, so don't take it as "connected" just because the status is ok.
+  const masked = r.ok && (r.headers.get('Content-Type') || '').includes('text/html');
   if (failed && !ping) ffSuspect();
   else if (failed) ffSeen('down', r.status === 503 && !date ? 'money' : '');
   else if (r.status === 401) ffSeen('auth');
+  else if (masked) { if (ping) ffSeen('down'); else ffSuspect(); }
   else if (!(age > 12e4)) ffSeen('ok');      // a reply over two minutes old came from a saved copy
 }
 export const sleep = (ms: number) => new Promise(res => setTimeout(res, ms));
@@ -153,7 +174,7 @@ async function apiRaw(u: URL, opt: ApiOpts): Promise<ApiData> {
   if (opt.as === 'text' && r.ok) return txt;
   let j: ApiData = null; try { j = txt ? JSON.parse(txt) : null; } catch (e) { /* not JSON */ }
   if (!r.ok) {
-    let msg = (j && j.errors && typeof j.errors === 'object') ? Object.values(j.errors as Record<string, string[]>).flat().join(' ') : (j && j.message) || ('Request failed (' + r.status + ')');
+    let msg = (j && j.errors && typeof j.errors === 'object') ? tidyErrors(j.errors as Record<string, string[]>) : (j && j.message) || ('Request failed (' + r.status + ')');
     if (r.status === 401) msg = 'Firefly III rejected the access token. Check FIREFLY_TOKEN in the app settings.';
     if (r.status === 404 && !j) msg = 'Not found';
     if (r.status === 409 && (!j || !j.message)) msg = 'Firefly refused because this is still in use.';
@@ -171,14 +192,15 @@ export async function eachLimited<T>(items: T[], n: number, fn: (item: T, i: num
 // asked can say it shows only the latest ones (Firefly lists newest first).
 export const MAX_PAGES = 60, CAP = { at: 0 };
 export const capNote = (n = MAX_PAGES * 100) => 'Showing the latest ' + n.toLocaleString('en-US') + '.';
-export async function getAll(path: string, params: ApiOpts['params'] = {}): Promise<ApiData[]> {
-  const first = await api(path, { params: { ...params, page: 1, limit: 100 } });
+// fresh: skip the saved answer (even an out-of-date one that would be shown first and updated later)
+export async function getAll(path: string, params: ApiOpts['params'] = {}, fresh = false): Promise<ApiData[]> {
+  const first = await api(path, { params: { ...params, page: 1, limit: 100 }, fresh });
   const total = (first && first.meta && first.meta.pagination && first.meta.pagination.total_pages) || 1, pages = Math.min(MAX_PAGES, total);
   if (total > MAX_PAGES) CAP.at = Date.now();
   progPages(path, pages);
   const out = [...arr(first)];
   for (let p = 2; p <= pages; p += 6) {      // remaining pages, six at a time
-    const batch = await Promise.all(Array.from({ length: Math.min(6, pages - p + 1) }, (_, i) => api(path, { params: { ...params, page: p + i, limit: 100 } })));
+    const batch = await Promise.all(Array.from({ length: Math.min(6, pages - p + 1) }, (_, i) => api(path, { params: { ...params, page: p + i, limit: 100 }, fresh })));
     batch.forEach(r => out.push(...arr(r)));
   }
   return out;

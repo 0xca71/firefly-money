@@ -8,12 +8,17 @@ const mem = new Map<string, R>();
 
 const SEGS = '#view .seg, #view .tabs';
 function key(c: HTMLElement, all: Element[], n: number) {
+  // a hub's tab strip stays the same strip on every page of the hub: its pill glides from tab to tab across them
+  if (c.classList.contains('tabs') && c.getAttribute('aria-label')) return 'tabs|' + c.getAttribute('aria-label') + '|' + n;
   return location.hash.split('?')[0] + '|' + all.indexOf(c) + '|' + c.className + '|' + n;
 }
 // Fractional pixels, so the pill lines up with the button exactly (offsetLeft and friends are rounded)
+// An ancestor that is mid-scale (a page or sheet easing in) would bake a shrunk pill into the layout: divide it out
 function rectOf(b: HTMLElement, c: HTMLElement): R {
   const a = b.getBoundingClientRect(), o = c.getBoundingClientRect();
-  return { x: a.left - o.left - c.clientLeft + c.scrollLeft, y: a.top - o.top - c.clientTop + c.scrollTop, w: a.width, h: a.height };
+  const sx = c.offsetWidth && o.width ? o.width / c.offsetWidth : 1, sy = c.offsetHeight && o.height ? o.height / c.offsetHeight : 1;
+  const kx = Math.abs(sx - 1) < .004 ? 1 : sx, ky = Math.abs(sy - 1) < .004 ? 1 : sy;
+  return { x: (a.left - o.left) / kx - c.clientLeft + c.scrollLeft, y: (a.top - o.top) / ky - c.clientTop + c.scrollTop, w: a.width / kx, h: a.height / ky };
 }
 
 // All the controls are read first and written after, so the page is laid out once however many there are (reading
@@ -48,7 +53,23 @@ function scan() {
     }
     mem.set(k, r);
   });
+  settleSoon();
 }
+
+// Safety net: whatever moved a button after its pill was drawn (a late font, a badge, an ancestor still easing in, a tab
+// restored from the back-forward cache), the settled pill is checked against the active button and snapped onto it,
+// so its label is always centred in it. Controls mid-glide are left alone and checked again when they land.
+function settle() {
+  document.querySelectorAll<HTMLElement>(SEGS).forEach(c => {
+    const on = c.querySelector<HTMLElement>(':scope > :is(button, a).on'), p = c.querySelector<HTMLElement>(':scope > .opill');
+    if (!on || !p || !c.offsetWidth || p.getAnimations().length) return;
+    const r = rectOf(on, c), l = parseFloat(p.style.left), t = parseFloat(p.style.top), w = parseFloat(p.style.width), h = parseFloat(p.style.height);
+    if (Math.abs(l - r.x) > .25 || Math.abs(t - r.y) > .25 || Math.abs(w - r.w) > .25 || Math.abs(h - r.h) > .25)
+      p.style.cssText = 'left:' + r.x + 'px;top:' + r.y + 'px;width:' + r.w + 'px;height:' + r.h + 'px';
+  });
+}
+let settling = 0;
+function settleSoon() { clearTimeout(settling); settling = window.setTimeout(settle, 340); }
 
 let queued = 0;
 function later() { if (queued) return; queued = requestAnimationFrame(() => { queued = 0; snap = true; scan(); snap = false; }); }
@@ -64,6 +85,9 @@ if (view) {
   }).observe(view, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
   // A resize, a theme switch or a late font moves the buttons without touching the controls: put the pill back, no glide
   window.addEventListener('resize', later);
+  window.addEventListener('pageshow', later); window.addEventListener('load', later); window.addEventListener('orientationchange', later);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) later(); });
+  view.addEventListener('animationend', settleSoon);
   new MutationObserver(later).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-scene', 'style', 'class'] });
   if (document.fonts) document.fonts.ready.then(later);
   if (typeof ResizeObserver === 'function') {
